@@ -1,0 +1,21 @@
+image,synset,class_index,category
+data/imagenette2-160/val/n02102040/ILSVRC2012_val_00004650.JPEG,n02102040,217,English springer
+data/imagenette2-160/val/n02979186/ILSVRC2012_val_00008651.JPEG,n02979186,482,cassette player
+data/imagenette2-160/val/n03000684/ILSVRC2012_val_00004262.JPEG,n03000684,491,chain saw
+data/imagenette2-160/val/n03028079/ILSVRC2012_val_00003351.JPEG,n03028079,497,church
+data/imagenette2-160/val/n03394916/ILSVRC2012_val_00001492.JPEG,n03394916,566,French horn
+data/imagenette2-160/val/n03417042/ILSVRC2012_val_00002210.JPEG,n03417042,569,garbage truck
+data/imagenette2-160/val/n03425413/ILSVRC2012_val_00000732.JPEG,n03425413,571,gas pump
+data/imagenette2-160/val/n03445777/ILSVRC2012_val_00008161.JPEG,n03445777,574,golf ball
+data/imagenette2-160/val/n03888257/ILSVRC2012_val_00001440.JPEG,n03888257,701,parachute
+data/imagenette2-160/val/n01440764/ILSVRC2012_val_00009191.JPEG,n01440764,0,tench
+data/imagenette2-160/val/n02102040/ILSVRC2012_val_00007032.JPEG,n02102040,217,English springer
+data/imagenette2-160/val/n02979186/ILSVRC2012_val_00020400.JPEG,n02979186,482,cassette player
+data/imagenette2-160/val/n03000684/ILSVRC2012_val_00007460.JPEG,n03000684,491,chain saw
+data/imagenette2-160/val/n03028079/ILSVRC2012_val_00003682.JPEG,n03028079,497,church
+data/imagenette2-160/val/n03394916/ILSVRC2012_val_00003620.JPEG,n03394916,566,French horn
+data/imagenette2-160/val/n03417042/ILSVRC2012_val_00006922.JPEG,n03417042,569,garbage truck
+data/imagenette2-160/val/n03425413/ILSVRC2012_val_00001432.JPEG,n03425413,571,gas pump
+data/imagenette2-160/val/n03445777/ILSVRC2012_val_00009902.JPEG,n03445777,574,golf ball
+data/imagenette2-160/val/n03888257/ILSVRC2012_val_00002990.JPEG,n03888257,701,parachute
+data/imagenette2-160/val/n01440764/ILSVRC2012_val_00009111.JPEG,n01440764,0,tench
