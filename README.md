@@ -1,3 +1,4 @@
+
 # Edge CV Quantization & Corruption Audit
 
 Benchmark FP32, FP16, and dynamic INT8 ONNX Runtime builds across clean inputs and synthetic camera degradations (Gaussian noise, motion blur, low light, and JPEG compression) to evaluate latency, model footprint, and prediction stability under deployment shifts.
@@ -48,3 +49,101 @@ Create a virtual environment and install the pinned dependencies:
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+The GPU package build must match the installed NVIDIA driver/CUDA runtime.
+
+For CPU-only runs, replace `onnxruntime-gpu` with `onnxruntime` and pass `--cpu-only`.
+
+### 2. Run the benchmark
+
+Run the 200-sample MobileNetV3 baseline:
+
+```bash
+python benchmark.py \
+    --model mobilenet_v3_small \
+    --samples 200 \
+    --out-csv results/quantization_audit.csv
+```
+
+Run the ResNet18 benchmark:
+
+```bash
+python benchmark.py \
+    --model resnet18 \
+    --samples 1000 \
+    --out-csv results/quantization_audit.csv
+```
+
+### 3. Generate visualizations
+
+```bash
+python generate_visualizations.py \
+    --csv results/quantization_audit.csv \
+    --out-dir results
+```
+
+## Deliverables
+
+Generated files under `results/`:
+
+```text
+results/
+├── quantization_audit.csv
+├── precision_size_latency.png
+└── fp16_corruption_agreement.png
+```
+
+Exported `.onnx` models under `models/` and downloaded datasets under `data/` are excluded from version control.
+
+## Result Fields
+
+Each CSV row records the following fields:
+
+| Field | Description |
+| --- | --- |
+| `model` | Model architecture |
+| `sample_count` | Number of evaluated samples |
+| `model_size_mb` | ONNX model size in MB |
+| `precision` | FP32, FP16, or dynamic INT8 |
+| `corruption` | Applied corruption type |
+| `severity` | Corruption severity level |
+| `top1_acc` | Label-matched top-1 accuracy; not meaningful for the current ImageNet/CIFAR-10 label mismatch |
+| `fp32_clean_agree` | Agreement with clean FP32 predictions |
+| `fp32_cond_agree` | Agreement with FP32 predictions under the same corruption condition |
+| `p50_ms` | Median inference latency |
+| `p95_ms` | 95th-percentile inference latency |
+| `mean_ms` | Mean inference latency |
+| `providers` | ONNX Runtime session's configured execution providers |
+
+Latency is measured using batch-1 inference after 15 warmup runs and 100 timed inferences.
+
+**Execution provider caveat:** The `providers` field records the session provider configuration, not proof that every node executed on the GPU. Dynamic INT8 quantization frequently falls back to CPU kernels even when `CUDAExecutionProvider` is listed first.
+
+## Corruption Parameters
+
+The following synthetic camera degradations are applied at three severity levels:
+
+| Corruption | Severity 1 | Severity 2 | Severity 3 |
+| --- | --- | --- | --- |
+| Gaussian noise | std 0.04 | std 0.08 | std 0.14 |
+| Motion blur | radius 2 | radius 4 | radius 7 |
+| Low light | factor 0.65 | factor 0.42 | factor 0.22 |
+| JPEG compression | quality 60 | quality 30 | quality 12 |
+
+## Immediate Next Steps
+
+1. Commit and push the following files to `edge-cv-quantization-audit`:
+   - `benchmark.py`
+   - `README.md`
+   - `results/quantization_audit.csv`
+   - `results/precision_size_latency.png`
+   - `results/fp16_corruption_agreement.png`
+
+2. Open the GitHub repository URL in an incognito tab to verify that the updated README, comparison table, and charts render correctly.
+
+3. After verifying the repository, send out the Track 2 email drafts and update the two blank-recipient slots to **Qure.ai** and **Wobot.ai**.
+
+---
+
+**Project takeaway:** FP16 currently offers the best practical balance between model footprint and prediction fidelity for this MobileNetV3 baseline. Dynamic INT8 provides a smaller model but substantially worse CPU-oriented inference latency and prediction agreement. Further evaluation with calibrated static INT8 and ImageNet-aligned validation data is required before drawing deployment conclusions.
