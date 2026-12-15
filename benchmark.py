@@ -1,282 +1,456 @@
+"""ImageNet-aligned ONNX quantization and corruption benchmark."""
+
 import argparse
 import csv
-import io
-import os
+import json
+import platform
+import shutil
 import time
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 import onnx
 import onnxruntime as ort
+from onnxruntime.quantization import (
+    CalibrationDataReader,
+    QuantFormat,
+    QuantType,
+    quantize_dynamic,
+    quantize_static,
+)
 from PIL import Image, ImageEnhance, ImageFilter
 import torch
-import torchvision
-from torchvision import transforms
+from torchvision import models, transforms
 
 
-def apply_corruption(img: Image.Image, kind: str, severity: int) -> Image.Image:
+PRECISIONS = ("fp32", "fp16", "int8_dyn", "int8_static")
+CORRUPTIONS = (
+    ("clean", 0),
+    *((kind, severity) for kind in ("gaussian_noise", "motion_blur", "low_light", "jpeg")
+      for severity in (1, 2, 3)),
+)
+CSV_FIELDS = (
+    "model", "sample_count", "batch_size", "model_size_mb", "precision",
+    "corruption", "severity", "top1_acc", "fp32_clean_agree", "fp32_cond_agree",
+    "p50_ms", "p95_ms", "mean_ms", "providers", "profile_path",
+    "hardware", "alignment_verified", "alignment_description",
+)
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+
+
+def load_model_and_weights(model_name):
+    if model_name == "mobilenet_v3_small":
+        weights = models.MobileNet_V3_Small_Weights.DEFAULT
+        model = models.mobilenet_v3_small(weights=weights)
+    elif model_name == "resnet18":
+        weights = models.ResNet18_Weights.DEFAULT
+        model = models.resnet18(weights=weights)
+    else:
+        raise ValueError(f"Unsupported model: {model_name}")
+    model.eval()
+    return model, weights
+
+
+def normalize_label(label):
+    return " ".join(label.casefold().replace("_", " ").split())
+
+
+def read_synset_index(path, categories):
+    """Read index -> [synset, label] metadata and verify labels against weights."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    entries = {}
+    if isinstance(raw, list):
+        iterator = enumerate(raw)
+    elif isinstance(raw, dict):
+        iterator = raw.items()
+    else:
+        raise ValueError("class-index JSON must be a list or an index-keyed object")
+
+    for raw_index, value in iterator:
+        try:
+            index = int(raw_index)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("class-index JSON keys must be zero-based class indices") from exc
+        if index < 0 or index >= len(categories):
+            raise ValueError(f"Class index {index} is outside the model output range")
+        if isinstance(value, dict):
+            synset, label = value.get("synset"), value.get("label") or value.get("name")
+        elif isinstance(value, (tuple, list)) and len(value) >= 2:
+            synset, label = value[0], value[1]
+        else:
+            raise ValueError(f"Class-index entry {raw_index!r} must contain synset and label")
+        if not isinstance(synset, str) or not isinstance(label, str):
+            raise ValueError(f"Invalid synset/label in class-index entry {raw_index!r}")
+        if index in entries:
+            raise ValueError(f"Duplicate class index {index} in class-index JSON")
+        aliases = {normalize_label(alias) for alias in categories[index].split(",")}
+        if normalize_label(label) not in aliases and normalize_label(label) != normalize_label(categories[index]):
+            raise ValueError(
+                f"Class-index mismatch at {index}: {label!r} is not an alias of "
+                f"weights.meta['categories'][{index}]={categories[index]!r}"
+            )
+        entries[index] = (synset, label)
+
+    if not entries:
+        raise ValueError("Class-index JSON contains no classes")
+    synset_to_idx = {synset: index for index, (synset, _) in entries.items()}
+    if len(synset_to_idx) != len(entries):
+        raise ValueError("Class-index JSON contains duplicate synset IDs")
+    return synset_to_idx
+
+
+def image_paths(directory):
+    return sorted(path for path in directory.rglob("*")
+                  if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
+
+
+def build_aligned_samples(data_dir, categories, class_index_path, sample_limit, seed,
+                          excluded_paths=None, require_nonempty=True):
+    """Validate all class folders, then choose a deterministic class-balanced sample."""
+    dirs = sorted(path for path in data_dir.iterdir() if path.is_dir())
+    if not dirs:
+        raise ValueError(f"No class folders found under {data_dir}")
+    folder_names = {path.name for path in dirs}
+
+    category_to_idx = {category: index for index, category in enumerate(categories)}
+    if folder_names.issubset(category_to_idx):
+        folder_to_idx = {category: category_to_idx[category] for category in folder_names}
+        alignment = "folder names exactly match weights.meta categories"
+    else:
+        if class_index_path is None:
+            raise ValueError(
+                "ImageNet synset folders require --class-index-json with the official "
+                "index -> [synset, category-name] mapping"
+            )
+        synset_to_idx = read_synset_index(class_index_path, categories)
+        if folder_names != set(synset_to_idx):
+            missing = sorted(set(synset_to_idx) - folder_names)[:5]
+            extra = sorted(folder_names - set(synset_to_idx))[:5]
+            raise ValueError(
+                "Synset folders do not match the validated class-index mapping; "
+                f"missing examples={missing}, unexpected examples={extra}"
+            )
+        folder_to_idx = synset_to_idx
+        alignment = f"synset folders verified against {class_index_path} and model categories"
+
+    if len(set(folder_to_idx.values())) != len(folder_to_idx):
+        raise ValueError("Dataset folders do not map one-to-one to model output indices")
+
+    per_class = []
+    excluded_paths = {Path(path).resolve() for path in (excluded_paths or ())}
+    for folder in dirs:
+        paths = [path for path in image_paths(folder) if path.resolve() not in excluded_paths]
+        if not paths and require_nonempty:
+            raise ValueError(f"Class folder contains no supported images: {folder}")
+        if paths:
+            per_class.append((folder_to_idx[folder.name], paths))
+    if not per_class:
+        raise ValueError("No images remain after excluding evaluation samples")
+    per_class.sort(key=lambda entry: entry[0])
+
+    available_count = sum(len(paths) for _, paths in per_class)
+    target_count = min(sample_limit, available_count)
+    # Round-robin through classes so the first sample_limit paths are not one class.
+    selected = []
+    offset = 0
+    while len(selected) < target_count:
+        added = False
+        for label, paths in per_class:
+            if offset < len(paths) and len(selected) < target_count:
+                selected.append((paths[offset], label))
+                added = True
+        if not added:
+            break
+        offset += 1
+    rng = np.random.default_rng(seed)
+    if target_count < available_count:
+        # Keep class-balanced ordering, but select a reproducible starting rotation.
+        start = int(rng.integers(0, len(selected)))
+        selected = selected[start:] + selected[:start]
+    return selected, alignment
+
+
+class ImageNetCalibrationReader(CalibrationDataReader):
+    def __init__(self, paths, input_name, preprocess):
+        self.paths = list(paths)
+        self.input_name = input_name
+        self.preprocess = preprocess
+        self.index = 0
+
+    def get_next(self):
+        if self.index >= len(self.paths):
+            return None
+        with Image.open(self.paths[self.index]) as image:
+            tensor = self.preprocess(image.convert("RGB")).unsqueeze(0).numpy().astype(np.float32)
+        self.index += 1
+        return {self.input_name: tensor}
+
+    def rewind(self):
+        self.index = 0
+
+
+def apply_corruption(image, kind, severity, seed, sample_index):
     if kind == "clean":
-        return img
+        return image
     if kind == "gaussian_noise":
-        stds = [0.04, 0.08, 0.14]
-        arr = np.asarray(img, dtype=np.float32) / 255.0
-        noisy = np.clip(arr + np.random.normal(0.0, stds[severity - 1], arr.shape), 0.0, 1.0)
+        std = (0.04, 0.08, 0.14)[severity - 1]
+        array = np.asarray(image, dtype=np.float32) / 255.0
+        rng = np.random.default_rng(seed + sample_index * 1009 + severity * 97)
+        noisy = np.clip(array + rng.normal(0.0, std, array.shape), 0.0, 1.0)
         return Image.fromarray((noisy * 255.0).astype(np.uint8))
     if kind == "motion_blur":
-        radii = [2, 4, 7]
-        return img.filter(ImageFilter.GaussianBlur(radius=radii[severity - 1]))
+        return image.filter(ImageFilter.GaussianBlur(radius=(2, 4, 7)[severity - 1]))
     if kind == "low_light":
-        factors = [0.65, 0.42, 0.22]
-        return ImageEnhance.Brightness(img).enhance(factors[severity - 1])
+        return ImageEnhance.Brightness(image).enhance((0.65, 0.42, 0.22)[severity - 1])
     if kind == "jpeg":
-        qualities = [60, 30, 12]
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=qualities[severity - 1])
-        buf.seek(0)
-        return Image.open(buf).convert("RGB")
+        import io
+
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=(60, 30, 12)[severity - 1])
+        buffer.seek(0)
+        with Image.open(buffer) as compressed:
+            return compressed.convert("RGB")
     raise ValueError(f"Unknown corruption: {kind}")
 
 
-def get_model_size_mb(onnx_path: Path) -> float:
-    total_bytes = onnx_path.stat().st_size if onnx_path.exists() else 0
-    ext_data = Path(f"{onnx_path}.data")
-    if ext_data.exists():
-        total_bytes += ext_data.stat().st_size
-    return round(total_bytes / (1024.0 * 1024.0), 3)
+def export_models(model, model_name, model_dir):
+    import onnx
 
+    model_dir.mkdir(parents=True, exist_ok=True)
+    fp32_path = model_dir / f"{model_name}_fp32.onnx"
+    fp16_path = model_dir / f"{model_name}_fp16.onnx"
+    dynamic_path = model_dir / f"{model_name}_int8_dyn.onnx"
+    static_path = model_dir / f"{model_name}_int8_static.onnx"
+    sample = torch.randn(1, 3, 224, 224)
+    torch.onnx.export(model, sample, str(fp32_path), input_names=["input"],
+                      output_names=["logits"], opset_version=18)
+    onnx.checker.check_model(onnx.load(str(fp32_path)))
 
-def export_onnx(model_name: str, out_dir: Path, img_size: int = 224) -> Path:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    onnx_path = out_dir / f"{model_name}_fp32.onnx"
-    weights = torchvision.models.get_model_weights(model_name).DEFAULT
-    model = torchvision.models.get_model(model_name, weights=weights).eval().cpu()
-    dummy = torch.randn(1, 3, img_size, img_size, dtype=torch.float32)
-    torch.onnx.export(
-        model,
-        dummy,
-        str(onnx_path),
-        input_names=["input"],
-        output_names=["logits"],
-        dynamic_axes={"input": {0: "batch"}, "logits": {0: "batch"}},
-        opset_version=17,
-        do_constant_folding=True,
-    )
-    onnx.checker.check_model(onnx.load(str(onnx_path)))
-    return onnx_path
-
-
-def quantize_fp16(fp32_path: Path, fp16_path: Path) -> Path:
     from onnxruntime.transformers.float16 import convert_float_to_float16
 
-    model = onnx.load(str(fp32_path))
-    model_fp16 = convert_float_to_float16(model, keep_io_types=True)
-    onnx.save(model_fp16, str(fp16_path))
-    return fp16_path
+    fp16_model = convert_float_to_float16(onnx.load(str(fp32_path)), keep_io_types=True)
+    onnx.save(fp16_model, str(fp16_path))
+    quantize_dynamic(model_input=str(fp32_path), model_output=str(dynamic_path),
+                     weight_type=QuantType.QInt8)
+    return {"fp32": fp32_path, "fp16": fp16_path,
+            "int8_dyn": dynamic_path, "int8_static": static_path}
 
 
-def quantize_int8_dynamic(fp32_path: Path, int8_path: Path) -> Path:
-    from onnxruntime.quantization import QuantType, quantize_dynamic
-
-    quantize_dynamic(
-        model_input=str(fp32_path),
-        model_output=str(int8_path),
-        weight_type=QuantType.QInt8,
-    )
-    return int8_path
+def model_size_mb(path):
+    total = path.stat().st_size
+    external_data = Path(f"{path}.data")
+    if external_data.exists():
+        total += external_data.stat().st_size
+    return total / (1024.0 * 1024.0)
 
 
-def build_session(onnx_path: Path, prefer_cuda: bool = True) -> ort.InferenceSession:
-    providers = []
-    if prefer_cuda and "CUDAExecutionProvider" in ort.get_available_providers():
-        providers.append("CUDAExecutionProvider")
-    providers.append("CPUExecutionProvider")
-    sess_opts = ort.SessionOptions()
-    sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    return ort.InferenceSession(str(onnx_path), sess_options=sess_opts, providers=providers)
+def summarize_profile(profile_path, summary_rows, model_name, precision):
+    events = json.loads(profile_path.read_text(encoding="utf-8"))
+    counts = Counter()
+    for event in events:
+        args = event.get("args", {})
+        provider = args.get("provider")
+        op_name = args.get("op_name")
+        if provider and op_name:
+            counts[(provider, op_name)] += 1
+    for (provider, op_name), count in sorted(counts.items()):
+        summary_rows.append({"model": model_name, "precision": precision,
+                             "provider": provider, "op_name": op_name,
+                             "node_event_count": count, "profile_path": str(profile_path)})
 
 
-def benchmark_precision(
-    model_name: str,
-    precision_label: str,
-    sess: ort.InferenceSession,
-    size_mb: float,
-    images: list[Image.Image],
-    labels: list[int],
-    preprocess: transforms.Compose,
-    corruptions: list[tuple[str, int]],
-    fp32_clean_preds: list[int] | None = None,
-    fp32_cond_preds_map: dict[tuple[str, int], list[int]] | None = None,
-    warmup_runs: int = 15,
-    timed_runs: int = 100,
-) -> tuple[list[dict], list[int], dict[tuple[str, int], list[int]]]:
-    input_name = sess.get_inputs()[0].name
-    is_fp16 = sess.get_inputs()[0].type == "tensor(float16)"
-    dtype = np.float16 if is_fp16 else np.float32
+def benchmark_session(path, precision, model_name, samples, preprocess, providers,
+                      seed, profile_dir, enable_profile, fp32_clean=None, fp32_cond=None,
+                      profile_summary_rows=None, hardware="unknown", alignment=""):
+    options = ort.SessionOptions()
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    options.enable_profiling = False
+    session = ort.InferenceSession(str(path), sess_options=options, providers=providers)
+    input_name = session.get_inputs()[0].name
+    tensor = preprocess(samples[0][0]).unsqueeze(0).numpy().astype(np.float32)
+    for _ in range(15):
+        session.run(None, {input_name: tensor})
 
-    sample_tensor = preprocess(images[0]).unsqueeze(0).numpy().astype(dtype)
-    for _ in range(warmup_runs):
-        sess.run(None, {input_name: sample_tensor})
-
-    latencies_ms = []
-    for _ in range(timed_runs):
-        t0 = time.perf_counter()
-        sess.run(None, {input_name: sample_tensor})
-        latencies_ms.append((time.perf_counter() - t0) * 1000.0)
-
-    p50_ms = float(np.percentile(latencies_ms, 50))
-    p95_ms = float(np.percentile(latencies_ms, 95))
-    mean_ms = float(np.mean(latencies_ms))
+    latencies = []
+    for _ in range(100):
+        start = time.perf_counter()
+        session.run(None, {input_name: tensor})
+        latencies.append((time.perf_counter() - start) * 1000.0)
 
     rows = []
-    out_clean_preds: list[int] = []
-    out_cond_preds_map: dict[tuple[str, int], list[int]] = {}
-
-    for c_name, sev in corruptions:
+    clean_preds = []
+    cond_preds = {}
+    for kind, severity in CORRUPTIONS:
+        predictions = []
         correct = 0
-        agree_clean = 0
-        agree_cond = 0
-        total = len(images)
-        cond_preds: list[int] = []
-
-        ref_cond = fp32_cond_preds_map.get((c_name, sev)) if fp32_cond_preds_map else None
-
-        for idx, (img, target) in enumerate(zip(images, labels)):
-            c_img = apply_corruption(img, c_name, sev)
-            x = preprocess(c_img).unsqueeze(0).numpy().astype(dtype)
-            logits = sess.run(None, {input_name: x})[0]
-            pred = int(np.argmax(logits, axis=1)[0])
-            cond_preds.append(pred)
-
-            if pred == target:
-                correct += 1
-            if fp32_clean_preds is not None and pred == fp32_clean_preds[idx]:
-                agree_clean += 1
-            if ref_cond is not None and pred == ref_cond[idx]:
-                agree_cond += 1
-
-        if c_name == "clean" and sev == 0:
-            out_clean_preds = cond_preds
-        out_cond_preds_map[(c_name, sev)] = cond_preds
-
-        acc = 100.0 * correct / max(total, 1)
-        clean_agree_pct = 100.0 * agree_clean / max(total, 1) if fp32_clean_preds is not None else 100.0
-        cond_agree_pct = 100.0 * agree_cond / max(total, 1) if ref_cond is not None else 100.0
-
+        clean_agree = 0
+        cond_agree = 0
+        for index, (image, target) in enumerate(samples):
+            corrupted = apply_corruption(image, kind, severity, seed, index)
+            x = preprocess(corrupted).unsqueeze(0).numpy().astype(np.float32)
+            pred = int(np.argmax(session.run(None, {input_name: x})[0], axis=1)[0])
+            predictions.append(pred)
+            correct += pred == target
+            if fp32_clean is not None:
+                clean_agree += pred == fp32_clean[index]
+            if fp32_cond is not None:
+                cond_agree += pred == fp32_cond[(kind, severity)][index]
+        if (kind, severity) == ("clean", 0):
+            clean_preds = predictions
+        cond_preds[(kind, severity)] = predictions
+        count = len(samples)
         rows.append({
-            "model": model_name,
-            "sample_count": total,
-            "model_size_mb": size_mb,
-            "precision": precision_label,
-            "corruption": c_name,
-            "severity": sev,
-            "top1_acc": round(acc, 2),
-            "fp32_clean_agree": round(clean_agree_pct, 2),
-            "fp32_cond_agree": round(cond_agree_pct, 2),
-            "p50_ms": round(p50_ms, 2),
-            "p95_ms": round(p95_ms, 2),
-            "mean_ms": round(mean_ms, 2),
-            "providers": ",".join(sess.get_providers()),
+            "model": model_name, "sample_count": count, "batch_size": 1,
+            "model_size_mb": round(model_size_mb(path), 4), "precision": precision,
+            "corruption": kind, "severity": severity,
+            "top1_acc": round(100.0 * correct / count, 2),
+            "fp32_clean_agree": round(100.0 * clean_agree / count, 2)
+            if fp32_clean is not None else 100.0,
+            "fp32_cond_agree": round(100.0 * cond_agree / count, 2)
+            if fp32_cond is not None else 100.0,
+            "p50_ms": round(float(np.percentile(latencies, 50)), 4),
+            "p95_ms": round(float(np.percentile(latencies, 95)), 4),
+            "mean_ms": round(float(np.mean(latencies)), 4),
+            "providers": ",".join(session.get_providers()),
+            "profile_path": "",
+            "hardware": hardware,
+            "alignment_verified": True,
+            "alignment_description": alignment,
         })
 
-    return rows, out_clean_preds, out_cond_preds_map
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--model", type=str, default="mobilenet_v3_small")
-    parser.add_argument("--samples", type=int, default=200)
-    parser.add_argument("--img-size", type=int, default=224)
-    parser.add_argument("--out-csv", type=str, default="results/quantization_audit.csv")
-    parser.add_argument("--cpu-only", action="store_true")
-    args = parser.parse_args()
-
-    np.random.seed(42)
-    torch.manual_seed(42)
-
-    weights = torchvision.models.get_model_weights(args.model).DEFAULT
-    weight_transforms = weights.transforms()
-    preprocess = transforms.Compose([
-        transforms.Resize((args.img_size, args.img_size)),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=weight_transforms.mean, std=weight_transforms.std),
-    ])
-
-    dataset = torchvision.datasets.CIFAR10(root="data", train=False, download=True)
-    n = min(args.samples, len(dataset))
-    images = [dataset[i][0].convert("RGB") for i in range(n)]
-    labels = [int(dataset[i][1]) for i in range(n)]
-
-    models_dir = Path("models")
-    fp32_path = export_onnx(args.model, models_dir, args.img_size)
-    fp16_path = quantize_fp16(fp32_path, models_dir / f"{args.model}_fp16.onnx")
-    int8_path = quantize_int8_dynamic(fp32_path, models_dir / f"{args.model}_int8_dyn.onnx")
-
-    corruptions = [
-        ("clean", 0),
-        ("gaussian_noise", 1),
-        ("gaussian_noise", 2),
-        ("gaussian_noise", 3),
-        ("motion_blur", 1),
-        ("motion_blur", 2),
-        ("motion_blur", 3),
-        ("low_light", 1),
-        ("low_light", 2),
-        ("low_light", 3),
-        ("jpeg", 1),
-        ("jpeg", 2),
-        ("jpeg", 3),
-    ]
-
-    all_rows = []
-    fp32_clean_preds: list[int] | None = None
-    fp32_cond_preds_map: dict[tuple[str, int], list[int]] | None = None
-
-    for label, path in [("fp32", fp32_path), ("fp16", fp16_path), ("int8_dyn", int8_path)]:
-        size_mb = get_model_size_mb(path)
-        sess = build_session(path, prefer_cuda=not args.cpu_only)
-        # Reuse the same stochastic corruptions across precision modes so
-        # agreement compares predictions on matching inputs.
-        np.random.seed(42)
-        rows, clean_p, cond_p_map = benchmark_precision(
-            model_name=args.model,
-            precision_label=label,
-            sess=sess,
-            size_mb=size_mb,
-            images=images,
-            labels=labels,
-            preprocess=preprocess,
-            corruptions=corruptions,
-            fp32_clean_preds=fp32_clean_preds,
-            fp32_cond_preds_map=fp32_cond_preds_map,
+    profile_path = None
+    if enable_profile:
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        profile_options = ort.SessionOptions()
+        profile_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        profile_options.enable_profiling = True
+        profile_options.profile_file_prefix = str(
+            (profile_dir / f"{model_name}_{precision}").resolve()
         )
-        if label == "fp32":
-            fp32_clean_preds = clean_p
-            fp32_cond_preds_map = cond_p_map
-        all_rows.extend(rows)
+        profile_session = ort.InferenceSession(
+            str(path), sess_options=profile_options, providers=providers
+        )
+        # A single profiled inference records graph node/provider assignments; keeping this
+        # separate avoids trace event caps and excludes profiling overhead from latency.
+        profile_input = profile_session.get_inputs()[0].name
+        profile_session.run(None, {profile_input: tensor})
+        generated = Path(profile_session.end_profiling())
+        destination = profile_dir / f"{model_name}_{precision}.json"
+        if generated.resolve() != destination.resolve():
+            shutil.move(str(generated), str(destination))
+        profile_path = destination
+        if profile_summary_rows is not None:
+            summarize_profile(destination, profile_summary_rows, model_name, precision)
+        for row in rows:
+            row["profile_path"] = str(destination)
+    return rows, clean_preds, cond_preds
 
-    out_csv = Path(args.out_csv)
-    out_csv.parent.mkdir(parents=True, exist_ok=True)
-    fieldnames = [
-        "model",
-        "sample_count",
-        "model_size_mb",
-        "precision",
-        "corruption",
-        "severity",
-        "top1_acc",
-        "fp32_clean_agree",
-        "fp32_cond_agree",
-        "p50_ms",
-        "p95_ms",
-        "mean_ms",
-        "providers",
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, required=True,
+                        help="ImageNet validation root with 1,000 class/synset subfolders")
+    parser.add_argument("--class-index-json", type=Path,
+                        help="Official index -> [synset, category] map for synset-named folders")
+    parser.add_argument("--model", choices=["mobilenet_v3_small", "resnet18", "both"],
+                        default="both")
+    parser.add_argument("--samples", type=int, default=200)
+    parser.add_argument("--calibration-samples", type=int, default=100)
+    parser.add_argument("--out-csv", type=Path, default=Path("results/quantization_audit.csv"))
+    parser.add_argument("--profile", action="store_true",
+                        help="Save ORT JSON traces and an operator/provider summary")
+    parser.add_argument("--profile-dir", type=Path, default=Path("results/profiles"))
+    parser.add_argument("--cpu-only", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--append", action="store_true")
+    args = parser.parse_args()
+    if args.samples <= 0 or args.calibration_samples <= 0:
+        parser.error("--samples and --calibration-samples must be positive")
+    if not args.data_dir.is_dir():
+        parser.error(f"ImageNet data directory does not exist: {args.data_dir}")
+
+    available = ort.get_available_providers()
+    providers = ["CPUExecutionProvider"] if args.cpu_only else [
+        *(["CUDAExecutionProvider"] if "CUDAExecutionProvider" in available else []),
+        "CPUExecutionProvider",
     ]
-    with open(out_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
+    hardware = torch.cuda.get_device_name(0) if torch.cuda.is_available() else (platform.processor() or "CPU")
+    model_names = ["mobilenet_v3_small", "resnet18"] if args.model == "both" else [args.model]
+    all_rows = []
+    profile_summary = []
+    for model_name in model_names:
+        model, weights = load_model_and_weights(model_name)
+        categories = weights.meta["categories"]
+        if len(categories) != 1000:
+            raise ValueError(f"Expected 1,000 ImageNet categories for {model_name}; got {len(categories)}")
+        aligned, alignment = build_aligned_samples(
+            args.data_dir, categories, args.class_index_json, args.samples, args.seed
+        )
+        calibration_aligned, _ = build_aligned_samples(
+            args.data_dir, categories, args.class_index_json, args.calibration_samples,
+            args.seed + 1, excluded_paths={path for path, _ in aligned}, require_nonempty=False
+        )
+        if len(calibration_aligned) < args.calibration_samples:
+            raise ValueError(
+                f"Only {len(calibration_aligned)} non-overlapping calibration images remain; "
+                f"need {args.calibration_samples}. Provide more images or reduce calibration samples."
+            )
+        samples = []
+        preprocess = weights.transforms()
+        for path, label in aligned:
+            with Image.open(path) as image:
+                samples.append((image.convert("RGB").copy(), label))
+        print(f"{model_name}: verified {alignment}; evaluating {len(samples)} images")
+
+        paths = export_models(model, model_name, Path("models"))
+        # Calibration is label-free; use the deterministic, class-balanced aligned sample.
+        calib_paths = [path for path, _ in calibration_aligned]
+        if not calib_paths:
+            raise ValueError("No images available for static quantization calibration")
+        reader_session = ort.InferenceSession(str(paths["fp32"]), providers=["CPUExecutionProvider"])
+        run_reader = ImageNetCalibrationReader(calib_paths, reader_session.get_inputs()[0].name, preprocess)
+        quantize_static(model_input=str(paths["fp32"]), model_output=str(paths["int8_static"]),
+                        calibration_data_reader=run_reader, quant_format=QuantFormat.QDQ,
+                        weight_type=QuantType.QInt8, activation_type=QuantType.QUInt8)
+
+        baseline_clean = None
+        baseline_cond = None
+        for precision in PRECISIONS:
+            rows, clean, conditions = benchmark_session(
+                paths[precision], precision, model_name, samples, preprocess, providers,
+                args.seed, args.profile_dir, args.profile,
+                fp32_clean=baseline_clean, fp32_cond=baseline_cond,
+                profile_summary_rows=profile_summary,
+                hardware=hardware, alignment=alignment,
+            )
+            if precision == "fp32":
+                baseline_clean, baseline_cond = clean, conditions
+            all_rows.extend(rows)
+
+    args.out_csv.parent.mkdir(parents=True, exist_ok=True)
+    write_mode = "a" if args.append and args.out_csv.exists() else "w"
+    with args.out_csv.open(write_mode, newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=CSV_FIELDS)
+        if write_mode == "w":
+            writer.writeheader()
+        else:
+            with args.out_csv.open(newline="", encoding="utf-8") as existing:
+                if next(csv.reader(existing), []) != list(CSV_FIELDS):
+                    raise ValueError(f"Cannot append: {args.out_csv} has an incompatible CSV header")
         writer.writerows(all_rows)
 
-    print(f"Saved benchmark results to {os.path.abspath(out_csv)}")
+    if args.profile:
+        profile_dir = args.profile_dir
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        summary_path = profile_dir / "provider_operator_summary.csv"
+        with summary_path.open("w", newline="", encoding="utf-8") as file:
+            fields = ("model", "precision", "provider", "op_name", "node_event_count", "profile_path")
+            writer = csv.DictWriter(file, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(profile_summary)
+        print(f"Saved operator/provider summary to {summary_path.resolve()}")
+    print(f"Saved {len(all_rows)} measured rows to {args.out_csv.resolve()}")
 
 
 if __name__ == "__main__":

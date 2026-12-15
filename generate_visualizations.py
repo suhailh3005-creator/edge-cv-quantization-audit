@@ -1,135 +1,202 @@
+"""Generate the benchmark charts from the measured audit CSV."""
+
 import argparse
-import csv
-from collections import defaultdict
 from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
+import pandas as pd
 
 
-PRECISIONS = ("fp32", "fp16", "int8_dyn")
-PRECISION_MARKERS = {"fp32": "o", "fp16": "s", "int8_dyn": "^"}
-MODEL_COLORS = ("#007f86", "#c14b37", "#b07b00", "#4f6db8")
+PRECISIONS = ("fp32", "fp16", "int8_dyn", "int8_static")
+MODEL_LABELS = {"mobilenet_v3_small": "MobileNetV3-Small", "resnet18": "ResNet18"}
+PRECISION_COLORS = {
+    "fp32": "#007f86",
+    "fp16": "#c14b37",
+    "int8_dyn": "#b07b00",
+    "int8_static": "#4f6db8",
+}
+PRECISION_MARKERS = {"fp32": "o", "fp16": "s", "int8_dyn": "^", "int8_static": "D"}
+CORRUPTIONS = ("gaussian_noise", "motion_blur", "low_light", "jpeg")
 
 
-def load_rows(path: Path) -> list[dict]:
-    with path.open(newline="", encoding="utf-8") as file:
-        rows = list(csv.DictReader(file))
+def load_data(path):
+    frame = pd.read_csv(path)
     required = {
-        "model",
-        "precision",
-        "corruption",
-        "severity",
-        "top1_acc",
-        "p50_ms",
-        "p95_ms",
+        "model", "sample_count", "batch_size", "model_size_mb", "precision",
+        "corruption", "severity", "top1_acc", "fp32_clean_agree", "fp32_cond_agree",
+        "p50_ms", "p95_ms", "alignment_verified", "hardware",
     }
-    missing = required.difference(rows[0]) if rows else required
+    missing = required.difference(frame.columns)
     if missing:
-        raise ValueError(f"CSV is empty or missing columns: {', '.join(sorted(missing))}")
-    for row in rows:
-        for field in ("severity", "top1_acc", "p50_ms", "p95_ms"):
-            row[field] = float(row[field])
-    return rows
+        raise ValueError(f"CSV is missing required benchmark fields: {', '.join(sorted(missing))}")
+    if frame.empty:
+        raise ValueError(f"No benchmark measurements found in {path}")
+    frame["alignment_verified"] = frame["alignment_verified"].astype(str).str.casefold().isin(
+        ("true", "1", "yes")
+    )
+    numeric = ["sample_count", "batch_size", "model_size_mb", "severity", "top1_acc",
+               "fp32_clean_agree", "fp32_cond_agree", "p50_ms", "p95_ms"]
+    frame[numeric] = frame[numeric].apply(pd.to_numeric, errors="raise")
+    if not frame["alignment_verified"].all():
+        raise ValueError("This visualization set requires ImageNet class-index alignment verification")
+    expected = set(PRECISIONS)
+    incomplete = {
+        model: expected - set(group["precision"])
+        for model, group in frame.groupby("model")
+        if expected - set(group["precision"])
+    }
+    if incomplete:
+        raise ValueError(f"Missing measured precision modes: {incomplete}")
+    return frame
 
 
-def grouped_rows(rows: list[dict]) -> dict[tuple[str, str], list[dict]]:
-    groups = defaultdict(list)
-    for row in rows:
-        groups[(row["model"], row["precision"])].append(row)
-    return groups
+def context_title(frame):
+    models = ", ".join(MODEL_LABELS.get(model, model) for model in sorted(frame["model"].unique()))
+    sizes = ", ".join(str(int(value)) for value in sorted(frame["sample_count"].unique()))
+    batches = ", ".join(str(int(value)) for value in sorted(frame["batch_size"].unique()))
+    hardware = ", ".join(sorted(frame["hardware"].dropna().unique()))
+    return f"{models} | N={sizes} | Batch-{batches} | {hardware}"
 
 
-def plot_pareto(groups: dict, output: Path) -> None:
-    models = sorted({model for model, _ in groups})
-    colors = {model: MODEL_COLORS[index % len(MODEL_COLORS)] for index, model in enumerate(models)}
-    fig, axis = plt.subplots(figsize=(9, 6), layout="constrained")
-    for (model, precision), rows in sorted(groups.items()):
-        clean_acc = next(row["top1_acc"] for row in rows if row["corruption"] == "clean")
-        corrupted = [row["top1_acc"] for row in rows if row["corruption"] != "clean"]
-        latency = float(np.mean([row["p50_ms"] for row in rows]))
-        marker = PRECISION_MARKERS[precision]
-        axis.scatter(latency, clean_acc, marker=marker, s=90, color=colors[model],
-                     label=f"{model} {precision} clean")
-        axis.scatter(latency, float(np.mean(corrupted)), marker=marker, s=90,
-                     facecolors="none", edgecolors=colors[model], linewidths=1.8,
-                     label=f"{model} {precision} corrupted mean")
-    axis.set(title="Latency-accuracy trade-off", xlabel="Batch-1 p50 latency (ms)",
-             ylabel="Top-1 accuracy (%)")
-    axis.grid(True, alpha=0.25)
-    axis.legend(frameon=False, fontsize=8, ncol=2)
-    fig.savefig(output, dpi=180, bbox_inches="tight")
-    plt.close(fig)
+def precision_summary(frame):
+    # Values repeat for each corruption; averaging keeps this CSV-driven while avoiding
+    # hardcoded choices about which row is representative.
+    return (frame.groupby(["model", "precision"], as_index=False)
+            .agg(model_size_mb=("model_size_mb", "mean"),
+                 p50_ms=("p50_ms", "mean"), p95_ms=("p95_ms", "mean")))
 
 
-def plot_corruption_degradation(groups: dict, output: Path) -> None:
-    models = sorted({model for model, _ in groups})
-    fig, axes = plt.subplots(len(models), 1, figsize=(12, max(4, 3.8 * len(models))),
+def plot_precision_tradeoffs(frame, output):
+    summary = precision_summary(frame)
+    models = sorted(summary["model"].unique())
+    fig, axes = plt.subplots(len(models), 3, figsize=(15, max(4.2, 3.7 * len(models))),
                              squeeze=False, layout="constrained")
-    for axis, model in zip(axes[:, 0], models):
-        model_groups = {precision: groups[(model, precision)] for precision in PRECISIONS
-                        if (model, precision) in groups}
-        conditions = sorted(
-            {(row["corruption"], int(row["severity"]))
-             for rows in model_groups.values() for row in rows if row["corruption"] != "clean"}
-        )
-        labels = [f"{kind.replace('_', ' ')} S{severity}" for kind, severity in conditions]
-        for precision, rows in model_groups.items():
-            clean_acc = next(row["top1_acc"] for row in rows if row["corruption"] == "clean")
-            indexed = {(row["corruption"], int(row["severity"])): row["top1_acc"]
-                       for row in rows if row["corruption"] != "clean"}
-            losses = [clean_acc - indexed[condition] for condition in conditions]
-            axis.plot(labels, losses, marker=PRECISION_MARKERS[precision], linewidth=1.8,
-                      label=precision)
-        axis.axhline(0, color="#56616b", linewidth=0.8)
-        axis.set(title=model, ylabel="Accuracy loss vs clean (pp)")
-        axis.grid(True, axis="y", alpha=0.25)
-        axis.tick_params(axis="x", labelrotation=35)
-        axis.legend(frameon=False, ncol=3)
-    axes[-1, 0].set_xlabel("Corruption and severity")
-    fig.savefig(output, dpi=180, bbox_inches="tight")
+    metrics = (("model_size_mb", "Model size (MB)"), ("p50_ms", "p50 latency (ms)"),
+               ("p95_ms", "p95 latency (ms)"))
+    for row_index, model in enumerate(models):
+        group = summary[summary["model"] == model].set_index("precision").reindex(PRECISIONS)
+        for axis, (field, ylabel) in zip(axes[row_index], metrics):
+            values = group[field].to_numpy(dtype=float)
+            bars = axis.bar(np.arange(len(PRECISIONS)), values,
+                            color=[PRECISION_COLORS[p] for p in PRECISIONS],
+                            edgecolor="#263238", linewidth=0.7)
+            axis.bar_label(bars, fmt="%.2f", padding=3, fontsize=8)
+            axis.set_ylim(bottom=0)
+            axis.set_xticks(np.arange(len(PRECISIONS)), labels=PRECISIONS,
+                            rotation=20, ha="right")
+            axis.set_ylabel(ylabel)
+            axis.set_title(MODEL_LABELS.get(model, model))
+            axis.grid(True, axis="y", alpha=0.22)
+    fig.suptitle("Model footprint and latency vs precision\n" + context_title(frame), fontsize=12)
+    fig.savefig(output, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
-def plot_latency(groups: dict, output: Path) -> None:
-    models = sorted({model for model, _ in groups})
-    fig, axes = plt.subplots(len(models), 1, figsize=(9, max(4, 3.6 * len(models))),
-                             squeeze=False, layout="constrained")
-    precision_colors = dict(zip(PRECISIONS, ("#007f86", "#c14b37", "#b07b00")))
-    for axis, model in zip(axes[:, 0], models):
-        available = [precision for precision in PRECISIONS if (model, precision) in groups]
-        positions = np.arange(len(available), dtype=float)
-        width = 0.34
-        for offset, field, label, hatch in ((-width / 2, "p50_ms", "p50", ""),
-                                            (width / 2, "p95_ms", "p95", "//")):
-            values = [float(np.mean([row[field] for row in groups[(model, precision)]]))
-                      for precision in available]
-            axis.bar(positions + offset, values, width=width,
-                     color=[precision_colors[precision] for precision in available],
-                     edgecolor="#263238", hatch=hatch, label=label)
-        axis.set(title=model, ylabel="Latency (ms)",
-                 xticks=positions, xticklabels=available)
-        axis.grid(True, axis="y", alpha=0.25)
-        axis.legend(frameon=False)
-    axes[-1, 0].set_xlabel("Precision")
-    fig.savefig(output, dpi=180, bbox_inches="tight")
+def plot_corruption_degradation(frame, output):
+    models = sorted(frame["model"].unique())
+    fig, axes = plt.subplots(len(models), len(CORRUPTIONS),
+                             figsize=(17, max(4.8, 4.0 * len(models))), squeeze=False,
+                             layout="constrained", sharex=True)
+    for row_index, model in enumerate(models):
+        model_rows = frame[frame["model"] == model]
+        for column_index, corruption in enumerate(CORRUPTIONS):
+            axis = axes[row_index, column_index]
+            section = model_rows[model_rows["corruption"] == corruption]
+            clean = model_rows[model_rows["corruption"] == "clean"]
+            for precision in PRECISIONS:
+                values = section[section["precision"] == precision].sort_values("severity")
+                baseline = clean.loc[clean["precision"] == precision, "top1_acc"].mean()
+                axis.plot(values["severity"], values["top1_acc"],
+                          color=PRECISION_COLORS[precision], marker=PRECISION_MARKERS[precision],
+                          linewidth=1.7, label=precision)
+                axis.axhline(baseline, color=PRECISION_COLORS[precision], linestyle=":",
+                             linewidth=0.7, alpha=0.55)
+            axis.set_title(f"{MODEL_LABELS.get(model, model)}: {corruption.replace('_', ' ')}")
+            axis.set_xticks((1, 2, 3))
+            axis.set_xlim(0.8, 3.2)
+            axis.set_ylim(0, 100)
+            axis.grid(True, alpha=0.22)
+            if column_index == 0:
+                axis.set_ylabel("ImageNet top-1 accuracy (%)")
+            if row_index == len(models) - 1:
+                axis.set_xlabel("Corruption severity (clean baseline shown dotted)")
+    handles = [Line2D([0], [0], color=PRECISION_COLORS[p], marker=PRECISION_MARKERS[p], label=p)
+               for p in PRECISIONS]
+    fig.legend(handles=handles, loc="outside upper center", ncol=len(PRECISIONS), frameon=False)
+    fig.suptitle("Corruption degradation across severity\n" + context_title(frame), fontsize=12)
+    fig.savefig(output, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
+def is_pareto(row, candidates):
+    for _, other in candidates.iterrows():
+        if other.name == row.name:
+            continue
+        no_worse = (other["p50_ms"] <= row["p50_ms"] and
+                    other["model_size_mb"] <= row["model_size_mb"] and
+                    other["top1_acc"] >= row["top1_acc"])
+        strictly_better = (other["p50_ms"] < row["p50_ms"] or
+                           other["model_size_mb"] < row["model_size_mb"] or
+                           other["top1_acc"] > row["top1_acc"])
+        if no_worse and strictly_better:
+            return False
+    return True
+
+
+def plot_latency_accuracy(frame, output):
+    clean = frame[frame["corruption"] == "clean"].copy()
+    clean = (clean.groupby(["model", "precision"], as_index=False)
+             .agg(top1_acc=("top1_acc", "mean"),
+                  fp32_clean_agree=("fp32_clean_agree", "mean"),
+                  p50_ms=("p50_ms", "mean"), p95_ms=("p95_ms", "mean"),
+                  model_size_mb=("model_size_mb", "mean")))
+    use_accuracy = bool(frame["alignment_verified"].all())
+    y_field = "top1_acc" if use_accuracy else "fp32_clean_agree"
+    ylabel = "Clean ImageNet top-1 accuracy (%)" if use_accuracy else "Agreement with FP32 clean (%)"
+    front = [row for _, row in clean.iterrows() if is_pareto(row, clean)]
+
+    fig, axis = plt.subplots(figsize=(10, 7), layout="constrained")
+    sizes = 60 + clean["model_size_mb"] * 18
+    scatter = axis.scatter(clean["p50_ms"], clean[y_field], c=clean["model_size_mb"], s=sizes,
+                           cmap="viridis", edgecolors="#263238", linewidths=0.7, zorder=3)
+    for _, row in clean.iterrows():
+        axis.annotate(f"{MODEL_LABELS.get(row['model'], row['model'])}\n{row['precision']}",
+                      (row["p50_ms"], row[y_field]), xytext=(5, 5),
+                      textcoords="offset points", fontsize=8)
+    for row in front:
+        axis.scatter(row["p50_ms"], row[y_field], s=220, facecolors="none",
+                     edgecolors="#d62728", linewidths=1.8, zorder=4)
+    axis.set_xlim(left=0)
+    axis.set_ylim(0, 100)
+    axis.set_xlabel("Batch-1 p50 latency (ms)")
+    axis.set_ylabel(ylabel)
+    axis.set_title("Latency vs clean accuracy and model footprint\n" + context_title(frame))
+    axis.grid(True, alpha=0.22)
+    colorbar = fig.colorbar(scatter, ax=axis)
+    colorbar.set_label("Model size (MB); marker size also scales with footprint")
+    axis.legend(handles=[Line2D([0], [0], marker="o", linestyle="none", markerfacecolor="none",
+                                markeredgecolor="#d62728", label="Pareto-efficient")],
+                frameon=False, loc="best")
+    fig.savefig(output, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, default=Path("results/quantization_audit.csv"))
     parser.add_argument("--out-dir", type=Path, default=Path("results"))
     args = parser.parse_args()
-    groups = grouped_rows(load_rows(args.csv))
+    frame = load_data(args.csv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    plot_pareto(groups, args.out_dir / "pareto_latency_accuracy.png")
-    plot_corruption_degradation(groups, args.out_dir / "corruption_degradation.png")
-    plot_latency(groups, args.out_dir / "latency_p50_p95.png")
-    print(f"Saved three visualizations to {args.out_dir.resolve()}")
+    plot_precision_tradeoffs(frame, args.out_dir / "precision_size_latency.png")
+    plot_corruption_degradation(frame, args.out_dir / "corruption_degradation.png")
+    plot_latency_accuracy(frame, args.out_dir / "pareto_latency_accuracy.png")
+    print(f"Saved three CSV-driven charts from {args.csv.resolve()} to {args.out_dir.resolve()}")
 
 
 if __name__ == "__main__":
