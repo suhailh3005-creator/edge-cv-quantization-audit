@@ -131,19 +131,6 @@ The following synthetic camera degradations are applied at three severity levels
 | Low light | factor 0.65 | factor 0.42 | factor 0.22 |
 | JPEG compression | quality 60 | quality 30 | quality 12 |
 
-## Immediate Next Steps
-
-1. Commit and push the following files to `edge-cv-quantization-audit`:
-   - `benchmark.py`
-   - `README.md`
-   - `results/quantization_audit.csv`
-   - `results/precision_size_latency.png`
-   - `results/fp16_corruption_agreement.png`
-
-2. Open the GitHub repository URL in an incognito tab to verify that the updated README, comparison table, and charts render correctly.
-
-3. After verifying the repository, send out the Track 2 email drafts and update the two blank-recipient slots to **Qure.ai** and **Wobot.ai**.
-
 ---
 
 **Project takeaway:** FP16 currently offers the best practical balance between model footprint and prediction fidelity for this MobileNetV3 baseline. Dynamic INT8 provides a smaller model but substantially worse CPU-oriented inference latency and prediction agreement. Further evaluation with calibrated static INT8 and ImageNet-aligned validation data is required before drawing deployment conclusions.
