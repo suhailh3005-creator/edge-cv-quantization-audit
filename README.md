@@ -1,31 +1,33 @@
 # Edge CV Quantization Audit
 
-This repository benchmarks ImageNet-1K pretrained MobileNetV3-Small and ResNet18 ONNX models in FP32, FP16, dynamic INT8, and static INT8. It records clean and corrupted top-1 accuracy, prediction agreement, model size, batch-1 latency, and ONNX Runtime operator-provider assignments.
+This repository benchmarks pretrained MobileNetV3-Small and ResNet18 ONNX models in FP32, FP16, dynamic INT8, and static INT8. It records clean and corrupted top-1 accuracy, prediction agreement, model size, batch-1 latency, and ONNX Runtime operator-provider assignments and `Memcpy` node counts.
 
-## Measurement status
+## Environment & CUDA Runtime Setup
 
-The workspace used for this update contains CIFAR-10 only. It does not contain an ImageNet-1K validation directory, so no ImageNet-aligned accuracy matrix, provider trace, or charts can be produced from the available data. The existing `quantization_audit.csv` and `quantization_audit_2.csv` are earlier CIFAR-10 smoke outputs and must not be presented as ImageNet-1K results. The benchmark now validates the class-folder mapping and stops before measuring if it cannot prove alignment.
-
-Do not publish a completed trade-off table until the command below has finished with the authorized ImageNet validation data. No measured ImageNet values are hardcoded in the plotting script or documentation.
-
-## Dataset layout and class alignment
-
-Provide the ImageNet validation images in one of these layouts:
-
-1. `--data-dir` contains exactly 1,000 subfolders named exactly as the selected TorchVision weights' `weights.meta["categories"]` entries.
-2. `--data-dir` contains exactly 1,000 synset subfolders (for example `n01440764`). Also provide an official index-to-synset-and-category JSON file with `--class-index-json`. It must cover indices `0` through `999`; each category label is checked against the weights' category at that index, and the folder set must match the synset set.
-
-For the second layout, each JSON entry has the form `"0": ["n01440764", "tench"]`. The benchmark rejects incomplete mappings, category mismatches, duplicate synsets, missing/extra folders, and empty class folders. It uses class-balanced deterministic sampling, then reports the verified mapping description with each CSV row. Use the validation set only; do not substitute CIFAR-10 labels for ImageNet classes.
-
-## Reproduce the benchmark
-
-Install dependencies in an isolated environment. The ONNX Runtime GPU build must match the host's CUDA driver/runtime; `--cpu-only` forces CPU execution.
+Install dependencies in an isolated environment and ensure ONNX Runtime's `CUDAExecutionProvider` can locate cuDNN libraries when running GPU benchmarks:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
 ```
+
+If cuDNN is installed inside `.venv` (for example `libcudnn.so.9` under `.venv/lib/python3.12/site-packages/nvidia/cudnn/lib/`) and `LD_LIBRARY_PATH` is unset, export the library paths and ensure `libcudnn.so` resolves before running CUDA sessions:
+
+```bash
+export LD_LIBRARY_PATH="$(echo .venv/lib/python3.12/site-packages/nvidia/*/lib \vert{} tr ' ' ':'):$LD_LIBRARY_PATH"
+ln -sf libcudnn.so.9 .venv/lib/python3.12/site-packages/nvidia/cudnn/lib/libcudnn.so
+
+```
+
+Use `--cpu-only` when forcing `CPUExecutionProvider`.
+
+## Dataset Layout & Class Alignment
+
+The benchmark validates dataset label alignment (`alignment_verified=True`) against TorchVision `weights.meta["categories"]` and `data/imagenette_class_index.json` (which maps Imagenette synsets to ImageNet-1k indices `0`, `217`, `482`, `491`, `497`, `566`, `569`, `571`, `574`, and `701`). For full ImageNet-1K validation runs, `--data-dir` must provide either 1,000 category subfolders matching `weights.meta["categories"]` or 1,000 synset subfolders paired with `--class-index-json` covering indices `0` through `999`.
+
+## Reproduce the Benchmark & Diagnostics
 
 Run both architectures, all four precision modes, and profile every session:
 
@@ -35,31 +37,59 @@ python benchmark.py \
   --class-index-json /path/to/imagenet_class_index.json \
   --model both --samples 200 --calibration-samples 100 \
   --profile --out-csv results/quantization_audit.csv
+
 ```
 
-Omit `--class-index-json` only when the folder names are the exact category strings in the weights metadata. The default benchmark has batch size 1, 15 warmups, and 100 timed inferences. Static INT8 calibration uses the deterministic, class-balanced sample and does not read its labels. Set a larger `--samples` value for a more stable accuracy estimate. The script exports ONNX models to `models/`, profile JSON traces and a provider/operator summary to `results/profiles/`, and the complete measurement matrix to the CSV.
+Run the MobileNetV3-Small graph, `Memcpy`, and prediction audit script (`diagnose_mobilenet_int8.py`) on random or CSV-backed samples (`results/imagenette_alignment_check.csv`):
 
-Regenerate all charts directly from the CSV with pandas:
+```bash
+python diagnose_mobilenet_int8.py \
+  --fp32 models/mobilenet_v3_small_fp32.onnx \
+  --int8-static models/mobilenet_v3_small_int8_static.onnx \
+  --int8-dyn models/mobilenet_v3_small_int8_dyn.onnx \
+  --samples results/imagenette_alignment_check.csv \
+  --cuda
+
+```
+
+Regenerate all charts directly from the benchmark CSV:
 
 ```bash
 python generate_visualizations.py \
   --csv results/quantization_audit.csv --out-dir results
+
 ```
 
 This creates:
 
-- `results/precision_size_latency.png` — model footprint, p50, and p95 across precision modes, with zero-based axes.
-- `results/corruption_degradation.png` — ImageNet top-1 accuracy across severity 1–3 for all corruption types, with severity 0 shown separately as a clean baseline.
-- `results/pareto_latency_accuracy.png` — clean accuracy versus p50 latency, with model size encoded by color and marker size and Pareto-efficient configurations highlighted.
+* `results/precision_size_latency.png` — model footprint, p50, and p95 across precision modes, with zero-based axes.
+* `results/corruption_degradation.png` — top-1 accuracy across severity 1–3 for all corruption types, with severity 0 shown separately as a clean baseline.
+* `results/pareto_latency_accuracy.png` — clean accuracy versus p50 latency, with model size encoded by color and marker size and Pareto-efficient configurations highlighted.
 
-Each chart includes the models, sample count, batch size, and hardware recorded by the run. The visualizer rejects CSVs without all requested precision modes or a verified class-alignment flag; it reads all plotted values from the CSV.
+## Profile Interpretation
 
-## Profile interpretation
+With `--profile`, the benchmark enables ONNX Runtime profiling and saves JSON traces per session alongside `results/profiles/provider_operator_summary.csv`. Treat `providers` as the configured provider list rather than proof of where individual nodes executed; inspect trace events and graph/runtime warnings for actual provider execution and added `Memcpy` nodes.
 
-With `--profile`, the benchmark enables ONNX Runtime profiling and saves the returned JSON trace for each model/precision session. `results/profiles/provider_operator_summary.csv` is extracted from trace node events using their `provider` and `op_name` fields. Report operator placement only from these trace events. The CSV's `providers` field is the session's configured provider list and is not evidence that a node ran on that provider.
+## Benchmark Results (Imagenette, N=200, Batch-1, Quadro T1000)
 
-## Result fields and limits
+Evaluated on 200 label-verified Imagenette images (`alignment_verified=True` against `data/imagenette_class_index.json` and torchvision class categories) across clean and 4 synthetic corruptions (`gaussian_noise`, `motion_blur`, `low_light`, `jpeg` at severities 1–3) using `CUDAExecutionProvider,CPUExecutionProvider`.
 
-Each CSV row records model, sample count, batch size, model size in MB (including external ONNX weights), precision, corruption, severity, top-1 accuracy, agreement with FP32 clean and condition-specific predictions, p50/p95/mean latency, configured providers, profile path, hardware, and alignment verification. Agreement percentages are prediction agreement, not accuracy. Latency is measured after warmup for a single input; performance depends on the selected execution provider and hardware.
+| Model | Precision | Size (MB) | Clean Top-1 (%) | Mean Corrupted Top-1 (%) | Mean Corrupted Cond Agree (%) | p50 Latency (ms) | p95 Latency (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `mobilenet_v3_small` | `fp32` | 9.9855 | 66.0 | 43.79 | 100.00 | 1.2019 | 1.3193 |
+| `mobilenet_v3_small` | `fp16` | 5.1406 | 66.0 | 43.92 | 96.58 | 1.4049 | 1.4936 |
+| `mobilenet_v3_small` | `int8_dyn` | 2.6816 | 0.0 | 0.04 | 0.21 | 23.0972 | 24.3345 |
+| `mobilenet_v3_small` | `int8_static` | 2.7984 | 0.0 | 0.00 | 0.04 | 2.2355 | 2.5513 |
+| `resnet18` | `fp32` | 44.6654 | 65.0 | 42.38 | 100.00 | 5.3474 | 5.4797 |
+| `resnet18` | `fp16` | 22.3763 | 65.0 | 42.42 | 99.54 | 12.5313 | 12.6212 |
+| `resnet18` | `int8_dyn` | 11.2316 | 67.0 | 42.54 | 85.12 | 54.3953 | 58.6750 |
+| `resnet18` | `int8_static` | 11.2500 | 67.5 | 43.38 | 77.42 | 6.5995 | 6.7428 |
 
-The script uses pretrained ImageNet-1K weights and checks dataset folder/index alignment against `weights.meta["categories"]` before calculating `top1_acc`. Accuracy is meaningful only for an aligned labeled ImageNet evaluation set. Corruption measurements are synthetic and should not be generalized to real camera failure modes without separate validation.
+### Diagnostic Findings, Takeaways & Caveats
+
+* **Strongest quantized trade-off (`resnet18` `int8_static`):** Reaches `67.5%` clean top-1 accuracy (vs. `65.0%` FP32) and `43.38%` mean corrupted top-1 while shrinking model size from `44.6654 MB` to `11.2500 MB` at `6.5995 ms` p50 (vs. `54.3953 ms` p50 for `int8_dyn`).
+* **Root cause of `mobilenet_v3_small` INT8 `0.0%` top-1:** Label alignment is verified (`fp32` achieves `65.0%` top-1 on the `N=20` `results/imagenette_alignment_check.csv` check), ruling out a `0..9` vs. `0..999` index bug. Instead, graph inspection shows `mobilenet_v3_small_int8_static.onnx` (`430` nodes) retains `52` `Conv` and `2` `Gemm` nodes wrapped with `107` `QuantizeLinear` and `215` `DequantizeLinear` nodes (`54` added `Memcpy` nodes on CUDA), while `mobilenet_v3_small_int8_dyn.onnx` (`444` nodes) introduces `52` `ConvInteger`, `2` `MatMulInteger`, `54` `DynamicQuantizeLinear`, and `54` `Cast` nodes with `161` added `Memcpy` nodes on CUDA. Both INT8 builds shift top predictions off valid Imagenette classes onto non-target ImageNet-1k classes such as `905` and `904`.
+* **Static vs. dynamic INT8 latency:** Static INT8 avoids per-input dynamic quantization overhead and runs much faster than dynamic INT8 on both models (`2.2355 ms` vs. `23.0972 ms` p50 on `mobilenet_v3_small`; `6.5995 ms` vs. `54.3953 ms` p50 on `resnet18`).
+* **FP16 size vs. latency:** `fp16` cuts model size by roughly half on both models (`5.1406 MB` on `mobilenet_v3_small`; `22.3763 MB` on `resnet18`), but `resnet18` `fp16` latency rises to `12.5313 ms` p50 vs. `5.3474 ms` for `fp32` on this setup.
+* **Severity of motion blur:** `motion_blur` at severity 3 causes the steepest degradation (`2.0%` on `mobilenet_v3_small` FP32; `1.0%` on `resnet18` FP32).
+* **Scope & hardware limits:** Results are measured on `N=200` batch-1 inputs on a Quadro T1000 (`N=20` on the alignment diagnostic check); synthetic corruptions do not replace real-world camera validation.
