@@ -125,10 +125,10 @@ def plot_corruption_degradation(frame, output):
                 axis.set_ylabel("ImageNet top-1 accuracy (%)")
             if row_index == len(models) - 1:
                 axis.set_xlabel("Corruption severity (clean baseline shown dotted)")
+    fig.suptitle("Corruption degradation across severity\n" + context_title(frame), fontsize=12)
     handles = [Line2D([0], [0], color=PRECISION_COLORS[p], marker=PRECISION_MARKERS[p], label=p)
                for p in PRECISIONS]
-    fig.legend(handles=handles, loc="outside upper center", ncol=len(PRECISIONS), frameon=False)
-    fig.suptitle("Corruption degradation across severity\n" + context_title(frame), fontsize=12)
+    fig.legend(handles=handles, loc="outside lower center", ncol=len(PRECISIONS), frameon=False)
     fig.savefig(output, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -164,10 +164,24 @@ def plot_latency_accuracy(frame, output):
     sizes = 60 + clean["model_size_mb"] * 18
     scatter = axis.scatter(clean["p50_ms"], clean[y_field], c=clean["model_size_mb"], s=sizes,
                            cmap="viridis", edgecolors="#263238", linewidths=0.7, zorder=3)
+    label_positions = {
+        ("mobilenet_v3_small", "fp32"): (0.8, 76),
+        ("mobilenet_v3_small", "fp16"): (0.8, 55),
+        ("mobilenet_v3_small", "int8_dyn"): (29, 5),
+        ("mobilenet_v3_small", "int8_static"): (4.5, 5),
+        ("resnet18", "fp32"): (5.0, 79),
+        ("resnet18", "fp16"): (13.0, 55),
+        ("resnet18", "int8_dyn"): (110.5, 72),
+        ("resnet18", "int8_static"): (8.5, 73),
+    }
+    short_models = {"mobilenet_v3_small": "M-S", "resnet18": "R18"}
     for _, row in clean.iterrows():
-        axis.annotate(f"{MODEL_LABELS.get(row['model'], row['model'])}\n{row['precision']}",
-                      (row["p50_ms"], row[y_field]), xytext=(5, 5),
-                      textcoords="offset points", fontsize=8)
+        label_xy = label_positions.get((row["model"], row["precision"]))
+        axis.annotate(f"{short_models.get(row['model'], row['model'])} {row['precision']}",
+                      (row["p50_ms"], row[y_field]), xytext=label_xy,
+                      textcoords="data", fontsize=8,
+                      arrowprops={"arrowstyle": "-", "linewidth": 0.6, "color": "#555555"},
+                      bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.82})
     for row in front:
         axis.scatter(row["p50_ms"], row[y_field], s=220, facecolors="none",
                      edgecolors="#d62728", linewidths=1.8, zorder=4)

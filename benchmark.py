@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import platform
 import shutil
@@ -32,8 +33,10 @@ CORRUPTIONS = (
 )
 CSV_FIELDS = (
     "model", "sample_count", "batch_size", "model_size_mb", "precision",
-    "corruption", "severity", "top1_acc", "fp32_clean_agree", "fp32_cond_agree",
-    "p50_ms", "p95_ms", "mean_ms", "providers", "profile_path",
+    "corruption", "severity", "top1_correct", "top1_acc", "top5_correct", "top5_acc",
+    "accuracy_delta_vs_fp32_pp", "fp32_clean_agree", "fp32_cond_agree",
+    "p50_ms", "p95_ms", "mean_ms", "throughput_img_s", "timing_repeats",
+    "warmup_runs", "timed_runs_per_repeat", "providers", "profile_path",
     "hardware", "alignment_verified", "alignment_description",
 )
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
@@ -50,6 +53,11 @@ def load_model_and_weights(model_name):
         raise ValueError(f"Unsupported model: {model_name}")
     model.eval()
     return model, weights
+
+
+def make_preprocess(weights):
+    transform = weights.transforms()
+    return lambda image: transform(image).contiguous()
 
 
 def normalize_label(label):
@@ -103,6 +111,64 @@ def read_synset_index(path, categories):
 def image_paths(directory):
     return sorted(path for path in directory.rglob("*")
                   if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def validate_split_isolation(evaluation_paths, calibration_paths):
+    evaluation = {Path(path).resolve() for path in evaluation_paths}
+    calibration = {Path(path).resolve() for path in calibration_paths}
+    path_overlap = evaluation & calibration
+    evaluation_hashes = {sha256(path) for path in evaluation}
+    calibration_hashes = {sha256(path) for path in calibration}
+    hash_overlap = evaluation_hashes & calibration_hashes
+    if path_overlap or hash_overlap:
+        raise ValueError(f"Split overlap: paths={len(path_overlap)}, duplicate SHA-256={len(hash_overlap)}")
+    return evaluation_hashes, calibration_hashes
+
+
+def validate_labels(labels, sample_count, num_classes):
+    labels = np.asarray(labels)
+    if labels.ndim != 1 or len(labels) != sample_count:
+        raise ValueError(f"Expected {sample_count} one-dimensional labels; got {labels.shape}")
+    if not np.issubdtype(labels.dtype, np.integer):
+        raise ValueError("Labels must be integer class indices")
+    if len(labels) == 0 or int(labels.min()) < 0 or int(labels.max()) >= num_classes:
+        raise ValueError(f"Labels must be in [0, {num_classes - 1}]")
+    return labels
+
+
+def classification_counts(logits, labels):
+    logits = np.asarray(logits)
+    if logits.ndim != 2 or logits.shape[0] == 0 or logits.shape[1] == 0:
+        raise ValueError("Logits must be a non-empty [batch, classes] matrix")
+    labels = validate_labels(labels, logits.shape[0], logits.shape[1])
+    if not np.isfinite(logits).all():
+        raise ValueError("Logits must be a finite [batch, classes] matrix")
+    top1 = np.argmax(logits, axis=1)
+    top5 = np.argpartition(logits, -min(5, logits.shape[1]), axis=1)[:, -min(5, logits.shape[1]):]
+    return int(np.sum(top1 == labels)), int(np.sum([label in row for label, row in zip(labels, top5)]))
+
+
+def write_manifest(path, rows, include_labels):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fields = ["split", "path", "sha256"] + (["target_index"] if include_labels else [])
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        for item in rows:
+            file_path, *rest = item
+            row = {"split": "evaluation" if include_labels else "calibration",
+                   "path": str(Path(file_path).resolve()), "sha256": sha256(file_path)}
+            if include_labels:
+                row["target_index"] = rest[0]
+            writer.writerow(row)
 
 
 def build_aligned_samples(data_dir, categories, class_index_path, sample_limit, seed,
@@ -262,36 +328,46 @@ def summarize_profile(profile_path, summary_rows, model_name, precision):
 
 def benchmark_session(path, precision, model_name, samples, preprocess, providers,
                       seed, profile_dir, enable_profile, fp32_clean=None, fp32_cond=None,
-                      profile_summary_rows=None, hardware="unknown", alignment=""):
+                      profile_summary_rows=None, hardware="unknown", alignment="",
+                      timing_repeats=3, timed_runs=100, warmup_runs=15):
     options = ort.SessionOptions()
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     options.enable_profiling = False
     session = ort.InferenceSession(str(path), sess_options=options, providers=providers)
     input_name = session.get_inputs()[0].name
     tensor = preprocess(samples[0][0]).unsqueeze(0).numpy().astype(np.float32)
-    for _ in range(15):
+    for _ in range(warmup_runs):
         session.run(None, {input_name: tensor})
 
     latencies = []
-    for _ in range(100):
-        start = time.perf_counter()
-        session.run(None, {input_name: tensor})
-        latencies.append((time.perf_counter() - start) * 1000.0)
+    for _ in range(timing_repeats):
+        repeat = []
+        for _ in range(timed_runs):
+            start = time.perf_counter()
+            output = session.run(None, {input_name: tensor})[0]
+            # session.run returns host NumPy outputs, so the output transfer completes before timing ends.
+            repeat.append((time.perf_counter() - start) * 1000.0)
+        latencies.append(repeat)
+    flat_latencies = np.asarray(latencies).reshape(-1)
+    throughput = len(flat_latencies) / (flat_latencies.sum() / 1000.0)
 
     rows = []
     clean_preds = []
     cond_preds = {}
     for kind, severity in CORRUPTIONS:
         predictions = []
-        correct = 0
+        logits_all = []
         clean_agree = 0
         cond_agree = 0
         for index, (image, target) in enumerate(samples):
             corrupted = apply_corruption(image, kind, severity, seed, index)
             x = preprocess(corrupted).unsqueeze(0).numpy().astype(np.float32)
-            pred = int(np.argmax(session.run(None, {input_name: x})[0], axis=1)[0])
+            logits = session.run(None, {input_name: x})[0]
+            if logits.shape != (1, 1000) or not np.isfinite(logits).all():
+                raise ValueError(f"Invalid logits from {path}: shape={logits.shape}")
+            logits_all.append(logits[0])
+            pred = int(np.argmax(logits, axis=1)[0])
             predictions.append(pred)
-            correct += pred == target
             if fp32_clean is not None:
                 clean_agree += pred == fp32_clean[index]
             if fp32_cond is not None:
@@ -300,18 +376,30 @@ def benchmark_session(path, precision, model_name, samples, preprocess, provider
             clean_preds = predictions
         cond_preds[(kind, severity)] = predictions
         count = len(samples)
+        labels = np.asarray([target for _, target in samples], dtype=np.int64)
+        top1_correct, top5_correct = classification_counts(np.asarray(logits_all), labels)
+        fp32_top1 = (int(np.sum(np.asarray(fp32_cond[(kind, severity)]) == labels))
+                     if fp32_cond is not None else top1_correct)
         rows.append({
             "model": model_name, "sample_count": count, "batch_size": 1,
             "model_size_mb": round(model_size_mb(path), 4), "precision": precision,
             "corruption": kind, "severity": severity,
-            "top1_acc": round(100.0 * correct / count, 2),
+            "top1_correct": top1_correct,
+            "top1_acc": round(100.0 * top1_correct / count, 2),
+            "top5_correct": top5_correct,
+            "top5_acc": round(100.0 * top5_correct / count, 2),
+            "accuracy_delta_vs_fp32_pp": round(100.0 * (top1_correct - fp32_top1) / count, 2),
             "fp32_clean_agree": round(100.0 * clean_agree / count, 2)
             if fp32_clean is not None else 100.0,
             "fp32_cond_agree": round(100.0 * cond_agree / count, 2)
             if fp32_cond is not None else 100.0,
-            "p50_ms": round(float(np.percentile(latencies, 50)), 4),
-            "p95_ms": round(float(np.percentile(latencies, 95)), 4),
-            "mean_ms": round(float(np.mean(latencies)), 4),
+            "p50_ms": round(float(np.percentile(flat_latencies, 50)), 4),
+            "p95_ms": round(float(np.percentile(flat_latencies, 95)), 4),
+            "mean_ms": round(float(np.mean(flat_latencies)), 4),
+            "throughput_img_s": round(float(throughput), 3),
+            "timing_repeats": timing_repeats,
+            "warmup_runs": warmup_runs,
+            "timed_runs_per_repeat": timed_runs,
             "providers": ",".join(session.get_providers()),
             "profile_path": "",
             "hardware": hardware,
@@ -351,12 +439,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, required=True,
                         help="ImageNet validation root with 1,000 class/synset subfolders")
+    parser.add_argument("--calibration-data-dir", type=Path, required=True,
+                        help="Separate training split used only for static INT8 calibration")
     parser.add_argument("--class-index-json", type=Path,
                         help="Official index -> [synset, category] map for synset-named folders")
     parser.add_argument("--model", choices=["mobilenet_v3_small", "resnet18", "both"],
                         default="both")
     parser.add_argument("--samples", type=int, default=200)
     parser.add_argument("--calibration-samples", type=int, default=100)
+    parser.add_argument("--timing-repeats", type=int, default=3)
     parser.add_argument("--out-csv", type=Path, default=Path("results/quantization_audit.csv"))
     parser.add_argument("--profile", action="store_true",
                         help="Save ORT JSON traces and an operator/provider summary")
@@ -365,10 +456,14 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--append", action="store_true")
     args = parser.parse_args()
-    if args.samples <= 0 or args.calibration_samples <= 0:
-        parser.error("--samples and --calibration-samples must be positive")
+    if min(args.samples, args.calibration_samples, args.timing_repeats) <= 0:
+        parser.error("--samples, --calibration-samples, and --timing-repeats must be positive")
     if not args.data_dir.is_dir():
         parser.error(f"ImageNet data directory does not exist: {args.data_dir}")
+    if not args.calibration_data_dir.is_dir():
+        parser.error(f"Calibration data directory does not exist: {args.calibration_data_dir}")
+    if args.data_dir.resolve() == args.calibration_data_dir.resolve():
+        parser.error("Calibration and evaluation must use distinct split directories")
 
     available = ort.get_available_providers()
     providers = ["CPUExecutionProvider"] if args.cpu_only else [
@@ -387,24 +482,33 @@ def main():
         aligned, alignment = build_aligned_samples(
             args.data_dir, categories, args.class_index_json, args.samples, args.seed
         )
-        calibration_aligned, _ = build_aligned_samples(
-            args.data_dir, categories, args.class_index_json, args.calibration_samples,
-            args.seed + 1, excluded_paths={path for path, _ in aligned}, require_nonempty=False
+        calibration_aligned, calibration_alignment = build_aligned_samples(
+            args.calibration_data_dir, categories, args.class_index_json,
+            args.calibration_samples, args.seed + 1
         )
         if len(calibration_aligned) < args.calibration_samples:
             raise ValueError(
-                f"Only {len(calibration_aligned)} non-overlapping calibration images remain; "
+                f"Only {len(calibration_aligned)} calibration images available; "
                 f"need {args.calibration_samples}. Provide more images or reduce calibration samples."
             )
+        evaluation_hashes, calibration_hashes = validate_split_isolation(
+            [path for path, _ in aligned], [path for path, _ in calibration_aligned]
+        )
+        manifest_dir = Path("results/manifests")
+        write_manifest(manifest_dir / f"{model_name}_calibration.csv",
+                       [(path,) for path, _ in calibration_aligned], include_labels=False)
+        write_manifest(manifest_dir / f"{model_name}_evaluation.csv", aligned, include_labels=True)
+        print(f"{model_name}: split isolation passed by resolved path and SHA-256; "
+              f"calibration mapping: {calibration_alignment}")
         samples = []
-        preprocess = weights.transforms()
+        preprocess = make_preprocess(weights)
         for path, label in aligned:
             with Image.open(path) as image:
                 samples.append((image.convert("RGB").copy(), label))
         print(f"{model_name}: verified {alignment}; evaluating {len(samples)} images")
 
         paths = export_models(model, model_name, Path("models"))
-        # Calibration is label-free; use the deterministic, class-balanced aligned sample.
+        # Calibration is label-free and comes from the distinct training split.
         calib_paths = [path for path, _ in calibration_aligned]
         if not calib_paths:
             raise ValueError("No images available for static quantization calibration")
@@ -423,6 +527,7 @@ def main():
                 fp32_clean=baseline_clean, fp32_cond=baseline_cond,
                 profile_summary_rows=profile_summary,
                 hardware=hardware, alignment=alignment,
+                timing_repeats=args.timing_repeats,
             )
             if precision == "fp32":
                 baseline_clean, baseline_cond = clean, conditions
@@ -431,7 +536,7 @@ def main():
     args.out_csv.parent.mkdir(parents=True, exist_ok=True)
     write_mode = "a" if args.append and args.out_csv.exists() else "w"
     with args.out_csv.open(write_mode, newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=CSV_FIELDS)
+        writer = csv.DictWriter(file, fieldnames=CSV_FIELDS, lineterminator="\n")
         if write_mode == "w":
             writer.writeheader()
         else:
@@ -446,7 +551,7 @@ def main():
         summary_path = profile_dir / "provider_operator_summary.csv"
         with summary_path.open("w", newline="", encoding="utf-8") as file:
             fields = ("model", "precision", "provider", "op_name", "node_event_count", "profile_path")
-            writer = csv.DictWriter(file, fieldnames=fields)
+            writer = csv.DictWriter(file, fieldnames=fields, lineterminator="\n")
             writer.writeheader()
             writer.writerows(profile_summary)
         print(f"Saved operator/provider summary to {summary_path.resolve()}")

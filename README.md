@@ -1,95 +1,79 @@
 # Edge CV Quantization Audit
 
-This repository benchmarks pretrained MobileNetV3-Small and ResNet18 ONNX models in FP32, FP16, dynamic INT8, and static INT8. It records clean and corrupted top-1 accuracy, prediction agreement, model size, batch-1 latency, and ONNX Runtime operator-provider assignments and `Memcpy` node counts.
+This repository measures pretrained MobileNetV3-Small and ResNet18 in FP32, FP16, dynamic INT8, and static INT8 with ONNX Runtime. Measurements below are from the **split-isolated N=200 Imagenette-160 development run** in `results/quantization_audit.csv`, performed on a Quadro T1000. They are reproducible development evidence, not ImageNet-1K accuracy or an untouched final test result.
 
-## Environment & CUDA Runtime Setup
+## Audit Progress
 
-Install dependencies in an isolated environment and ensure ONNX Runtime's `CUDAExecutionProvider` can locate cuDNN libraries when running GPU benchmarks:
+| Completed | Remaining / limitation |
+| --- | --- |
+| Separate calibration from evaluation: static INT8 calibration uses 100 images from Imagenette `train`; evaluation uses 200 images from `val`. Resolved paths and SHA-256 hashes are checked and manifests are written. | Imagenette’s official validation split has already been used in earlier exploratory runs. It is therefore not an untouched final holdout. The current results are development results only. |
+| Verified 10 synset folders against `ResNet18_Weights.DEFAULT.meta["categories"]`; labels map to ImageNet indices 0, 217, 482, 491, 497, 566, 569, 571, 574, and 701. All models use their TorchVision weights inference transforms. | The subset covers 10 ImageNet classes. These accuracy values do not estimate full ImageNet-1K performance. |
+| Ran all 8 model/precision configurations on the same 200 evaluation images, all 13 clean/corruption conditions, 15 warmups, and 3 × 100 timed batch-1 calls per configuration. Saved one-inference ORT traces. | MobileNet INT8’s numerical failure remains unexplained at operator/layer level. No final holdout or full 1,000-class evaluation has been run. |
+| Re-ran exact-input numerical comparison for both models and both INT8 modes; checked output shape, finiteness, logit error, cosine similarity, top-1 agreement, and CPU-vs-configured provider agreement. | Expanded automated tests for real GPU synchronization, full numerical tolerances, and end-to-end integration remain outstanding. |
+| Added a preprocessing assertion and caught non-contiguous TorchVision output. The benchmark and diagnostic now explicitly make transformed NCHW tensors contiguous; all 9 unit tests pass. | Full-layer intermediate instrumentation for MobileNet INT8 remains outstanding. |
+| Reran the complete matrix with contiguous inputs: 104 rows, 8 configurations, fresh profiles, refreshed numerical diagnostics and all three CSV-driven charts. | Environment/thermal state varies during the run; repeated measurements are reported, but this is not a controlled multi-session thermal study. |
+| Reviewed all three rendered charts. The corruption legend is separated from the title and the Pareto chart uses readable short model labels. | A truly untouched final holdout and full ImageNet-1K evaluation remain unavailable. |
+
+## Verified measurements
+
+Clean top-1 and top-5 use the same 200 class-balanced Imagenette validation images for every configuration. Latencies are batch-1 `session.run` times, including ONNX Runtime’s input/output handling; preprocessing is outside the timed region. `p50` and `p95` aggregate 300 calls (3 repeats × 100) after 15 warmups. Size reduction is relative to that architecture’s FP32 ONNX file.
+
+| Model | Precision | Size (MB) | Reduction | Top-1 (%) | Top-5 (%) | p50 (ms) | p95 (ms) | Throughput (img/s) | Configured providers | CUDA Memcpy trace events |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| MobileNetV3-Small | FP32 | 9.9855 | 0.0% | 66.0 | 85.5 | 1.1506 | 1.2789 | 861.826 | CUDA, CPU | 0 |
+| MobileNetV3-Small | FP16 | 5.1406 | 48.5% | 66.0 | 86.0 | 1.3475 | 1.3974 | 742.989 | CUDA, CPU | 0 |
+| MobileNetV3-Small | Dynamic INT8 | 2.6816 | 73.1% | 0.0 | 0.0 | 25.0516 | 35.3489 | 37.609 | CUDA, CPU | 161 |
+| MobileNetV3-Small | Static INT8 | 2.7984 | 72.0% | 0.0 | 0.0 | 2.4602 | 5.8588 | 296.569 | CUDA, CPU | 54 |
+| ResNet18 | FP32 | 44.6654 | 0.0% | 65.0 | 88.5 | 5.1029 | 5.1881 | 195.777 | CUDA, CPU | 0 |
+| ResNet18 | FP16 | 22.3763 | 49.9% | 65.0 | 88.5 | 12.4584 | 12.5460 | 80.198 | CUDA, CPU | 0 |
+| ResNet18 | Dynamic INT8 | 11.2316 | 74.9% | 67.0 | 90.0 | 110.2360 | 113.7358 | 9.003 | CUDA, CPU | 56 |
+| ResNet18 | Static INT8 | 11.2500 | 74.8% | 67.5 | 90.5 | 7.8187 | 14.9701 | 105.918 | CUDA, CPU | 21 |
+
+The CSV contains the full 104 measured rows, including all four corruption types at severity 1–3, top-1/top-5 counts, agreement values, and timing settings. The PNGs are generated directly from that CSV:
+
+- `results/precision_size_latency.png`
+- `results/corruption_degradation.png`
+- `results/pareto_latency_accuracy.png`
+
+### Interpretation and caveats
+
+- ResNet18 static INT8 is about 74.8% smaller than FP32, with 67.5% top-1 on this 10-class subset; its p50 is 7.82 ms versus 5.10 ms for FP32. Dynamic INT8 is both much slower and only slightly smaller than static INT8 here.
+- FP16 halves model size approximately, but was slower than FP32 for both models on this runtime/GPU. Static INT8 was faster than dynamic INT8 for both architectures.
+- MobileNet INT8 scores 0% top-1 and top-5 despite correct label alignment. On 20 identical preprocessed inputs, its FP32-to-INT8 mean cosine similarity was 0.0618 (dynamic) and 0.1562 (static), with 0% top-1 agreement. Outputs were finite and had the expected `[20,1000]` shape. CPU-only and CUDA+CPU dynamic-INT8 top-1 predictions agreed 100%; static agreed 95%. Provider choice alone therefore does not account for the collapse. The exact root cause is not established.
+- Traces show actual CPU fallback for quantized graphs. MobileNet dynamic INT8 had 108 CPU node events, 445 CUDA node events, and 161 CUDA `Memcpy` node events; static had 54 CPU, 447 CUDA, and 54 `Memcpy`. ResNet dynamic had 39 CPU, 168 CUDA, and 56 `Memcpy`; static had 21 CPU, 148 CUDA, and 21 `Memcpy`. Counts describe one profiled inference’s trace events, not bytes transferred or transfer time. FP32 and FP16 node events in these traces were assigned to CUDA.
+- The device was a Quadro T1000 (driver 615.78.08). GPU state varied; a separate spot check recorded 60°C, 0% utilization and 3.22 W. See `results/run_environment.json` and `REPRODUCIBILITY.md` for the timestamped environment capture and limits.
+- The initial run calibrated on the same validation directory as evaluation. Its provenance is retained in Git history, but its results are not current evidence. The current training-calibrated run fixes direct split reuse; it cannot undo prior exposure to validation data for exploratory decisions.
+
+## Reproduce
+
+From the project root, with dependencies installed and `data/imagenette2-160/{train,val}` extracted:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-```
-
-If cuDNN is installed inside `.venv` (for example `libcudnn.so.9` under `.venv/lib/python3.12/site-packages/nvidia/cudnn/lib/`) and `LD_LIBRARY_PATH` is unset, export the library paths and ensure `libcudnn.so` resolves before running CUDA sessions:
-
-```bash
-export LD_LIBRARY_PATH="$(echo .venv/lib/python3.12/site-packages/nvidia/*/lib \vert{} tr ' ' ':'):$LD_LIBRARY_PATH"
-ln -sf libcudnn.so.9 .venv/lib/python3.12/site-packages/nvidia/cudnn/lib/libcudnn.so
-
-```
-
-Use `--cpu-only` when forcing `CPUExecutionProvider`.
-
-## Dataset Layout & Class Alignment
-
-The benchmark validates dataset label alignment (`alignment_verified=True`) against TorchVision `weights.meta["categories"]` and `data/imagenette_class_index.json` (which maps Imagenette synsets to ImageNet-1k indices `0`, `217`, `482`, `491`, `497`, `566`, `569`, `571`, `574`, and `701`). For full ImageNet-1K validation runs, `--data-dir` must provide either 1,000 category subfolders matching `weights.meta["categories"]` or 1,000 synset subfolders paired with `--class-index-json` covering indices `0` through `999`.
-
-## Reproduce the Benchmark & Diagnostics
-
-Run both architectures, all four precision modes, and profile every session:
-
-```bash
-python benchmark.py \
-  --data-dir /path/to/imagenet/val \
-  --class-index-json /path/to/imagenet_class_index.json \
+.venv/bin/python benchmark.py \
+  --data-dir data/imagenette2-160/val \
+  --calibration-data-dir data/imagenette2-160/train \
+  --class-index-json data/imagenette_class_index.json \
   --model both --samples 200 --calibration-samples 100 \
-  --profile --out-csv results/quantization_audit.csv
+  --timing-repeats 3 --profile \
+  --out-csv results/quantization_audit.csv
 
-```
+.venv/bin/python diagnose_mobilenet_int8.py \
+  --model both --samples 20 --cross-provider \
+  --out-json results/numerical_diagnostics.json
 
-Run the MobileNetV3-Small graph, `Memcpy`, and prediction audit script (`diagnose_mobilenet_int8.py`) on random or CSV-backed samples (`results/imagenette_alignment_check.csv`):
-
-```bash
-python diagnose_mobilenet_int8.py \
-  --fp32 models/mobilenet_v3_small_fp32.onnx \
-  --int8-static models/mobilenet_v3_small_int8_static.onnx \
-  --int8-dyn models/mobilenet_v3_small_int8_dyn.onnx \
-  --samples results/imagenette_alignment_check.csv \
-  --cuda
-
-```
-
-Regenerate all charts directly from the benchmark CSV:
-
-```bash
-python generate_visualizations.py \
+.venv/bin/python generate_visualizations.py \
   --csv results/quantization_audit.csv --out-dir results
 
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
-This creates:
+The benchmark requires separate calibration and evaluation directories. It writes path/hash manifests to `results/manifests/`, applies each architecture’s TorchVision weights transform, exports ONNX models, calibrates static INT8 with training images only and no labels, and creates a separate profiled session for one trace inference so profiling does not affect timed latency. `--cpu-only` selects CPUExecutionProvider explicitly. Providers in the CSV are the session’s configured providers; inspect the trace JSON to establish node assignments.
 
-* `results/precision_size_latency.png` — model footprint, p50, and p95 across precision modes, with zero-based axes.
-* `results/corruption_degradation.png` — top-1 accuracy across severity 1–3 for all corruption types, with severity 0 shown separately as a clean baseline.
-* `results/pareto_latency_accuracy.png` — clean accuracy versus p50 latency, with model size encoded by color and marker size and Pareto-efficient configurations highlighted.
+## Files
 
-## Profile Interpretation
-
-With `--profile`, the benchmark enables ONNX Runtime profiling and saves JSON traces per session alongside `results/profiles/provider_operator_summary.csv`. Treat `providers` as the configured provider list rather than proof of where individual nodes executed; inspect trace events and graph/runtime warnings for actual provider execution and added `Memcpy` nodes.
-
-## Benchmark Results (Imagenette, N=200, Batch-1, Quadro T1000)
-
-Evaluated on 200 label-verified Imagenette images (`alignment_verified=True` against `data/imagenette_class_index.json` and torchvision class categories) across clean and 4 synthetic corruptions (`gaussian_noise`, `motion_blur`, `low_light`, `jpeg` at severities 1–3) using `CUDAExecutionProvider,CPUExecutionProvider`.
-
-| Model | Precision | Size (MB) | Clean Top-1 (%) | Mean Corrupted Top-1 (%) | Mean Corrupted Cond Agree (%) | p50 Latency (ms) | p95 Latency (ms) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `mobilenet_v3_small` | `fp32` | 9.9855 | 66.0 | 43.79 | 100.00 | 1.2019 | 1.3193 |
-| `mobilenet_v3_small` | `fp16` | 5.1406 | 66.0 | 43.92 | 96.58 | 1.4049 | 1.4936 |
-| `mobilenet_v3_small` | `int8_dyn` | 2.6816 | 0.0 | 0.04 | 0.21 | 23.0972 | 24.3345 |
-| `mobilenet_v3_small` | `int8_static` | 2.7984 | 0.0 | 0.00 | 0.04 | 2.2355 | 2.5513 |
-| `resnet18` | `fp32` | 44.6654 | 65.0 | 42.38 | 100.00 | 5.3474 | 5.4797 |
-| `resnet18` | `fp16` | 22.3763 | 65.0 | 42.42 | 99.54 | 12.5313 | 12.6212 |
-| `resnet18` | `int8_dyn` | 11.2316 | 67.0 | 42.54 | 85.12 | 54.3953 | 58.6750 |
-| `resnet18` | `int8_static` | 11.2500 | 67.5 | 43.38 | 77.42 | 6.5995 | 6.7428 |
-
-### Diagnostic Findings, Takeaways & Caveats
-
-* **Strongest quantized trade-off (`resnet18` `int8_static`):** Reaches `67.5%` clean top-1 accuracy (vs. `65.0%` FP32) and `43.38%` mean corrupted top-1 while shrinking model size from `44.6654 MB` to `11.2500 MB` at `6.5995 ms` p50 (vs. `54.3953 ms` p50 for `int8_dyn`).
-* **Root cause of `mobilenet_v3_small` INT8 `0.0%` top-1:** Label alignment is verified (`fp32` achieves `65.0%` top-1 on the `N=20` `results/imagenette_alignment_check.csv` check), ruling out a `0..9` vs. `0..999` index bug. Instead, graph inspection shows `mobilenet_v3_small_int8_static.onnx` (`430` nodes) retains `52` `Conv` and `2` `Gemm` nodes wrapped with `107` `QuantizeLinear` and `215` `DequantizeLinear` nodes (`54` added `Memcpy` nodes on CUDA), while `mobilenet_v3_small_int8_dyn.onnx` (`444` nodes) introduces `52` `ConvInteger`, `2` `MatMulInteger`, `54` `DynamicQuantizeLinear`, and `54` `Cast` nodes with `161` added `Memcpy` nodes on CUDA. Both INT8 builds shift top predictions off valid Imagenette classes onto non-target ImageNet-1k classes such as `905` and `904`.
-* **Static vs. dynamic INT8 latency:** Static INT8 avoids per-input dynamic quantization overhead and runs much faster than dynamic INT8 on both models (`2.2355 ms` vs. `23.0972 ms` p50 on `mobilenet_v3_small`; `6.5995 ms` vs. `54.3953 ms` p50 on `resnet18`).
-* **FP16 size vs. latency:** `fp16` cuts model size by roughly half on both models (`5.1406 MB` on `mobilenet_v3_small`; `22.3763 MB` on `resnet18`), but `resnet18` `fp16` latency rises to `12.5313 ms` p50 vs. `5.3474 ms` for `fp32` on this setup.
-* **Severity of motion blur:** `motion_blur` at severity 3 causes the steepest degradation (`2.0%` on `mobilenet_v3_small` FP32; `1.0%` on `resnet18` FP32).
-* **Scope & hardware limits:** Results are measured on `N=200` batch-1 inputs on a Quadro T1000 (`N=20` on the alignment diagnostic check); synthetic corruptions do not replace real-world camera validation.
+- `results/quantization_audit.csv` — full machine-readable run output.
+- `results/profiles/*.json` and `results/profiles/provider_operator_summary.csv` — ONNX Runtime traces and provider/operator summary.
+- `results/manifests/` — evaluation labels and label-free calibration paths with SHA-256 hashes.
+- `results/numerical_diagnostics.json` — exact-input numerical checks.
+- `AUDIT_REPORT.md` — findings, corrections, and unresolved issues.
+- `REPRODUCIBILITY.md` — environment and execution details.

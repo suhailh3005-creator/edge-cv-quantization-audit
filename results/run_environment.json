@@ -1,0 +1,25 @@
+{
+  "recorded_at_local": "2026-12-22 21:02:22 IST+0530",
+  "platform": "Linux-7.2.14-arch1-1-x86_64-with-glibc2.44",
+  "python": "3.12.15",
+  "onnxruntime": "1.32.0",
+  "available_onnxruntime_providers": [
+    "TensorrtExecutionProvider",
+    "CUDAExecutionProvider",
+    "CPUExecutionProvider"
+  ],
+  "torch": "2.15.0+cu132",
+  "torchvision": "0.29.2+cu132",
+  "torch_cuda_runtime": "13.2",
+  "torch_cuda_available": true,
+  "gpu_spot_check": "Quadro T1000, 615.78.08, 60, 0, 1, 300, 3.22",
+  "benchmark_run": {
+    "samples": 200,
+    "calibration_samples": 100,
+    "timing_repeats": 3,
+    "timed_runs_per_repeat": 100,
+    "warmup_runs": 15,
+    "batch_size": 1,
+    "seed": 42
+  }
+}

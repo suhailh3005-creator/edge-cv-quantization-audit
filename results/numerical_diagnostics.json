@@ -1,0 +1,1532 @@
+{
+  "onnxruntime_version": "1.32.0",
+  "available_providers": [
+    "TensorrtExecutionProvider",
+    "CUDAExecutionProvider",
+    "CPUExecutionProvider"
+  ],
+  "requested_providers": [
+    "CUDAExecutionProvider",
+    "CPUExecutionProvider"
+  ],
+  "models": {
+    "mobilenet_v3_small": {
+      "alignment": "synset folders verified against data/imagenette_class_index.json and model categories",
+      "samples": 20,
+      "label_indices": [
+        0,
+        217,
+        482,
+        491,
+        497,
+        566,
+        569,
+        571,
+        574,
+        701
+      ],
+      "weights_categories": [
+        "tench",
+        "English springer",
+        "cassette player",
+        "chain saw",
+        "church",
+        "French horn",
+        "garbage truck",
+        "gas pump",
+        "golf ball",
+        "parachute"
+      ],
+      "preprocessed_shape": [
+        3,
+        224,
+        224
+      ],
+      "preprocessed_dtype": "float32",
+      "preprocessed_contiguous": true,
+      "reference_fp32": {
+        "shape": [
+          20,
+          1000
+        ],
+        "finite": true,
+        "accuracy_percent": 65.0
+      },
+      "precision": {
+        "fp32": {
+          "path": "models/mobilenet_v3_small_fp32.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 122,
+            "op_counts": {
+              "Add": 6,
+              "Conv": 52,
+              "Gemm": 2,
+              "HardSigmoid": 9,
+              "HardSwish": 19,
+              "Mul": 9,
+              "ReduceMean": 10,
+              "Relu": 14,
+              "Reshape": 1
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 0,
+            "qdq_count": 0
+          },
+          "profile": {
+            "available": true,
+            "event_count": 126,
+            "node_event_count": 122,
+            "nodes_by_provider": {
+              "CUDAExecutionProvider": 122
+            },
+            "node_events_by_provider_op": {
+              "CUDAExecutionProvider:Add": 6,
+              "CUDAExecutionProvider:Conv": 52,
+              "CUDAExecutionProvider:Gemm": 2,
+              "CUDAExecutionProvider:HardSigmoid": 9,
+              "CUDAExecutionProvider:HardSwish": 19,
+              "CUDAExecutionProvider:Mul": 9,
+              "CUDAExecutionProvider:ReduceMean": 10,
+              "CUDAExecutionProvider:Relu": 14,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {}
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -17.26047706604004,
+            "candidate_logit_max": 20.437782287597656,
+            "candidate_logit_mean": -3.257542578304233,
+            "mae": 0.0,
+            "max_abs_error": 0.0,
+            "mean_relative_error": 0.0,
+            "cosine_similarity_mean": 1.0,
+            "fp32_top1_accuracy_percent": 65.0,
+            "candidate_top1_accuracy_percent": 65.0,
+            "top1_agreement_percent": 100.0,
+            "top5_accuracy_percent": 85.0,
+            "top5_set_agreement_percent": 100.0,
+            "candidate_top_classes": [
+              [
+                491,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                574,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                232,
+                1
+              ],
+              [
+                482,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                491,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                574,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                232,
+                1
+              ],
+              [
+                482,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 100.0,
+            "mae": 3.1380318432638887e-06,
+            "max_abs_error": 2.0265579223632812e-05,
+            "cosine_similarity_mean": 1.0
+          }
+        },
+        "fp16": {
+          "path": "models/mobilenet_v3_small_fp16.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 124,
+            "op_counts": {
+              "Add": 6,
+              "Cast": 2,
+              "Conv": 52,
+              "Gemm": 2,
+              "HardSigmoid": 9,
+              "HardSwish": 19,
+              "Mul": 9,
+              "ReduceMean": 10,
+              "Relu": 14,
+              "Reshape": 1
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 0,
+            "qdq_count": 0
+          },
+          "profile": {
+            "available": true,
+            "event_count": 128,
+            "node_event_count": 124,
+            "nodes_by_provider": {
+              "CUDAExecutionProvider": 124
+            },
+            "node_events_by_provider_op": {
+              "CUDAExecutionProvider:Add": 6,
+              "CUDAExecutionProvider:Cast": 2,
+              "CUDAExecutionProvider:Conv": 52,
+              "CUDAExecutionProvider:Gemm": 2,
+              "CUDAExecutionProvider:HardSigmoid": 9,
+              "CUDAExecutionProvider:HardSwish": 19,
+              "CUDAExecutionProvider:Mul": 9,
+              "CUDAExecutionProvider:ReduceMean": 10,
+              "CUDAExecutionProvider:Relu": 14,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {}
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -17.296875,
+            "candidate_logit_max": 20.390625,
+            "candidate_logit_mean": -3.255148882460594,
+            "mae": 0.027226081947935746,
+            "max_abs_error": 0.21698856353759766,
+            "mean_relative_error": 0.05726334285854532,
+            "cosine_similarity_mean": 0.9999721495806501,
+            "fp32_top1_accuracy_percent": 65.0,
+            "candidate_top1_accuracy_percent": 65.0,
+            "top1_agreement_percent": 100.0,
+            "top5_accuracy_percent": 85.0,
+            "top5_set_agreement_percent": 100.0,
+            "candidate_top_classes": [
+              [
+                491,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                574,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                232,
+                1
+              ],
+              [
+                482,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                491,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                574,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                232,
+                1
+              ],
+              [
+                482,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 100.0,
+            "mae": 0.015793759375810623,
+            "max_abs_error": 0.14564037322998047,
+            "cosine_similarity_mean": 0.9999899864196777
+          }
+        },
+        "int8_dyn": {
+          "path": "models/mobilenet_v3_small_int8_dyn.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 444,
+            "op_counts": {
+              "Add": 60,
+              "Cast": 54,
+              "ConvInteger": 52,
+              "DynamicQuantizeLinear": 54,
+              "HardSigmoid": 9,
+              "HardSwish": 19,
+              "MatMulInteger": 2,
+              "Mul": 117,
+              "ReduceMean": 10,
+              "Relu": 14,
+              "Reshape": 53
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 54,
+            "qdq_count": 0
+          },
+          "profile": {
+            "available": true,
+            "event_count": 557,
+            "node_event_count": 553,
+            "nodes_by_provider": {
+              "CPUExecutionProvider": 108,
+              "CUDAExecutionProvider": 445
+            },
+            "node_events_by_provider_op": {
+              "CPUExecutionProvider:ConvInteger": 52,
+              "CPUExecutionProvider:DynamicQuantizeLinear": 54,
+              "CPUExecutionProvider:MatMulInteger": 2,
+              "CUDAExecutionProvider:Add": 60,
+              "CUDAExecutionProvider:Cast": 54,
+              "CUDAExecutionProvider:HardSigmoid": 9,
+              "CUDAExecutionProvider:HardSwish": 19,
+              "CUDAExecutionProvider:MemcpyFromHost": 108,
+              "CUDAExecutionProvider:MemcpyToHost": 53,
+              "CUDAExecutionProvider:Mul": 117,
+              "CUDAExecutionProvider:ReduceMean": 10,
+              "CUDAExecutionProvider:Relu": 14,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {
+              "CUDAExecutionProvider:MemcpyFromHost": 108,
+              "CUDAExecutionProvider:MemcpyToHost": 53
+            }
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -7.949849605560303,
+            "candidate_logit_max": 9.807331085205078,
+            "candidate_logit_mean": 0.10803018557564355,
+            "mae": 4.000115299285576,
+            "max_abs_error": 22.63503885269165,
+            "mean_relative_error": 3.5240066089505775,
+            "cosine_similarity_mean": 0.061834061138388505,
+            "fp32_top1_accuracy_percent": 65.0,
+            "candidate_top1_accuracy_percent": 0.0,
+            "top1_agreement_percent": 0.0,
+            "top5_accuracy_percent": 0.0,
+            "top5_set_agreement_percent": 0.0,
+            "candidate_top_classes": [
+              [
+                905,
+                6
+              ],
+              [
+                904,
+                4
+              ],
+              [
+                854,
+                2
+              ],
+              [
+                599,
+                2
+              ],
+              [
+                818,
+                1
+              ],
+              [
+                812,
+                1
+              ],
+              [
+                556,
+                1
+              ],
+              [
+                840,
+                1
+              ],
+              [
+                858,
+                1
+              ],
+              [
+                530,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                491,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                574,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                232,
+                1
+              ],
+              [
+                482,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 100.0,
+            "mae": 0.003372100181877613,
+            "max_abs_error": 0.16898751258850098,
+            "cosine_similarity_mean": 0.999980628490448
+          }
+        },
+        "int8_static": {
+          "path": "models/mobilenet_v3_small_int8_static.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 430,
+            "op_counts": {
+              "Add": 6,
+              "Conv": 52,
+              "DequantizeLinear": 215,
+              "Gemm": 2,
+              "HardSigmoid": 9,
+              "HardSwish": 19,
+              "Mul": 9,
+              "QuantizeLinear": 107,
+              "ReduceMean": 10,
+              "Reshape": 1
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 0,
+            "qdq_count": 322
+          },
+          "profile": {
+            "available": true,
+            "event_count": 505,
+            "node_event_count": 501,
+            "nodes_by_provider": {
+              "CPUExecutionProvider": 54,
+              "CUDAExecutionProvider": 447
+            },
+            "node_events_by_provider_op": {
+              "CPUExecutionProvider:DequantizeLinear": 54,
+              "CUDAExecutionProvider:Add": 6,
+              "CUDAExecutionProvider:Conv": 52,
+              "CUDAExecutionProvider:DequantizeLinear": 177,
+              "CUDAExecutionProvider:Gemm": 2,
+              "CUDAExecutionProvider:HardSigmoid": 9,
+              "CUDAExecutionProvider:HardSwish": 19,
+              "CUDAExecutionProvider:MemcpyFromHost": 54,
+              "CUDAExecutionProvider:Mul": 9,
+              "CUDAExecutionProvider:QuantizeLinear": 108,
+              "CUDAExecutionProvider:ReduceMean": 10,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {
+              "CUDAExecutionProvider:MemcpyFromHost": 54
+            }
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -8.750746726989746,
+            "candidate_logit_max": 9.29766845703125,
+            "candidate_logit_mean": -0.2072650872334838,
+            "mae": 3.818597182732774,
+            "max_abs_error": 22.80777621269226,
+            "mean_relative_error": 3.4090502617899285,
+            "cosine_similarity_mean": 0.15621108803704714,
+            "fp32_top1_accuracy_percent": 65.0,
+            "candidate_top1_accuracy_percent": 0.0,
+            "top1_agreement_percent": 0.0,
+            "top5_accuracy_percent": 0.0,
+            "top5_set_agreement_percent": 0.0,
+            "candidate_top_classes": [
+              [
+                904,
+                10
+              ],
+              [
+                905,
+                4
+              ],
+              [
+                599,
+                2
+              ],
+              [
+                794,
+                1
+              ],
+              [
+                556,
+                1
+              ],
+              [
+                885,
+                1
+              ],
+              [
+                854,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                491,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                574,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                232,
+                1
+              ],
+              [
+                482,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 95.0,
+            "mae": 0.1975572258234024,
+            "max_abs_error": 1.2761507034301758,
+            "cosine_similarity_mean": 0.9902384877204895
+          }
+        }
+      }
+    },
+    "resnet18": {
+      "alignment": "synset folders verified against data/imagenette_class_index.json and model categories",
+      "samples": 20,
+      "label_indices": [
+        0,
+        217,
+        482,
+        491,
+        497,
+        566,
+        569,
+        571,
+        574,
+        701
+      ],
+      "weights_categories": [
+        "tench",
+        "English springer",
+        "cassette player",
+        "chain saw",
+        "church",
+        "French horn",
+        "garbage truck",
+        "gas pump",
+        "golf ball",
+        "parachute"
+      ],
+      "preprocessed_shape": [
+        3,
+        224,
+        224
+      ],
+      "preprocessed_dtype": "float32",
+      "preprocessed_contiguous": true,
+      "reference_fp32": {
+        "shape": [
+          20,
+          1000
+        ],
+        "finite": true,
+        "accuracy_percent": 50.0
+      },
+      "precision": {
+        "fp32": {
+          "path": "models/resnet18_fp32.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 49,
+            "op_counts": {
+              "Add": 8,
+              "Conv": 20,
+              "Gemm": 1,
+              "MaxPool": 1,
+              "ReduceMean": 1,
+              "Relu": 17,
+              "Reshape": 1
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 0,
+            "qdq_count": 0
+          },
+          "profile": {
+            "available": true,
+            "event_count": 53,
+            "node_event_count": 49,
+            "nodes_by_provider": {
+              "CUDAExecutionProvider": 49
+            },
+            "node_events_by_provider_op": {
+              "CUDAExecutionProvider:Add": 8,
+              "CUDAExecutionProvider:Conv": 20,
+              "CUDAExecutionProvider:Gemm": 1,
+              "CUDAExecutionProvider:MaxPool": 1,
+              "CUDAExecutionProvider:ReduceMean": 1,
+              "CUDAExecutionProvider:Relu": 17,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {}
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -8.466609954833984,
+            "candidate_logit_max": 22.143346786499023,
+            "candidate_logit_mean": 2.7267151843989268e-05,
+            "mae": 0.0,
+            "max_abs_error": 0.0,
+            "mean_relative_error": 0.0,
+            "cosine_similarity_mean": 1.0,
+            "fp32_top1_accuracy_percent": 50.0,
+            "candidate_top1_accuracy_percent": 50.0,
+            "top1_agreement_percent": 100.0,
+            "top5_accuracy_percent": 80.0,
+            "top5_set_agreement_percent": 100.0,
+            "candidate_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                892,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                892,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 100.0,
+            "mae": 1.3622144479086273e-06,
+            "max_abs_error": 9.5367431640625e-06,
+            "cosine_similarity_mean": 1.0
+          }
+        },
+        "fp16": {
+          "path": "models/resnet18_fp16.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 51,
+            "op_counts": {
+              "Add": 8,
+              "Cast": 2,
+              "Conv": 20,
+              "Gemm": 1,
+              "MaxPool": 1,
+              "ReduceMean": 1,
+              "Relu": 17,
+              "Reshape": 1
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 0,
+            "qdq_count": 0
+          },
+          "profile": {
+            "available": true,
+            "event_count": 55,
+            "node_event_count": 51,
+            "nodes_by_provider": {
+              "CUDAExecutionProvider": 51
+            },
+            "node_events_by_provider_op": {
+              "CUDAExecutionProvider:Add": 8,
+              "CUDAExecutionProvider:Cast": 2,
+              "CUDAExecutionProvider:Conv": 20,
+              "CUDAExecutionProvider:Gemm": 1,
+              "CUDAExecutionProvider:MaxPool": 1,
+              "CUDAExecutionProvider:ReduceMean": 1,
+              "CUDAExecutionProvider:Relu": 17,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {}
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -8.4609375,
+            "candidate_logit_max": 22.140625,
+            "candidate_logit_mean": 1.230597198009491e-05,
+            "mae": 0.0028553828392003195,
+            "max_abs_error": 0.021150588989257812,
+            "mean_relative_error": 0.008296964363927342,
+            "cosine_similarity_mean": 0.9999989665383959,
+            "fp32_top1_accuracy_percent": 50.0,
+            "candidate_top1_accuracy_percent": 50.0,
+            "top1_agreement_percent": 100.0,
+            "top5_accuracy_percent": 80.0,
+            "top5_set_agreement_percent": 100.0,
+            "candidate_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                892,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                892,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 100.0,
+            "mae": 0.001979965018108487,
+            "max_abs_error": 0.024457931518554688,
+            "cosine_similarity_mean": 0.9999996423721313
+          }
+        },
+        "int8_dyn": {
+          "path": "models/resnet18_int8_dyn.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 171,
+            "op_counts": {
+              "Add": 29,
+              "Cast": 21,
+              "ConvInteger": 20,
+              "DynamicQuantizeLinear": 18,
+              "MatMulInteger": 1,
+              "MaxPool": 1,
+              "Mul": 42,
+              "ReduceMean": 1,
+              "Relu": 17,
+              "Reshape": 21
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 21,
+            "qdq_count": 0
+          },
+          "profile": {
+            "available": true,
+            "event_count": 211,
+            "node_event_count": 207,
+            "nodes_by_provider": {
+              "CPUExecutionProvider": 39,
+              "CUDAExecutionProvider": 168
+            },
+            "node_events_by_provider_op": {
+              "CPUExecutionProvider:ConvInteger": 20,
+              "CPUExecutionProvider:DynamicQuantizeLinear": 18,
+              "CPUExecutionProvider:MatMulInteger": 1,
+              "CUDAExecutionProvider:Add": 29,
+              "CUDAExecutionProvider:Cast": 21,
+              "CUDAExecutionProvider:MaxPool": 1,
+              "CUDAExecutionProvider:MemcpyFromHost": 39,
+              "CUDAExecutionProvider:MemcpyToHost": 17,
+              "CUDAExecutionProvider:Mul": 42,
+              "CUDAExecutionProvider:ReduceMean": 1,
+              "CUDAExecutionProvider:Relu": 17,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {
+              "CUDAExecutionProvider:MemcpyFromHost": 39,
+              "CUDAExecutionProvider:MemcpyToHost": 17
+            }
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -8.576872825622559,
+            "candidate_logit_max": 22.027034759521484,
+            "candidate_logit_mean": 0.0013708717535424512,
+            "mae": 0.18377190731588053,
+            "max_abs_error": 1.3925652503967285,
+            "mean_relative_error": 0.6074481893430757,
+            "cosine_similarity_mean": 0.9959410296227033,
+            "fp32_top1_accuracy_percent": 50.0,
+            "candidate_top1_accuracy_percent": 50.0,
+            "top1_agreement_percent": 100.0,
+            "top5_accuracy_percent": 85.0,
+            "top5_set_agreement_percent": 94.0,
+            "candidate_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                892,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                892,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 100.0,
+            "mae": 2.8471834667698204e-08,
+            "max_abs_error": 3.814697265625e-06,
+            "cosine_similarity_mean": 1.0
+          }
+        },
+        "int8_static": {
+          "path": "models/resnet18_int8_static.onnx",
+          "configured_providers": [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider"
+          ],
+          "graph": {
+            "graph_nodes": 138,
+            "op_counts": {
+              "Add": 8,
+              "Conv": 20,
+              "DequantizeLinear": 74,
+              "Gemm": 1,
+              "MaxPool": 1,
+              "QuantizeLinear": 32,
+              "ReduceMean": 1,
+              "Reshape": 1
+            },
+            "inputs": [
+              {
+                "name": "input",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  3,
+                  224,
+                  224
+                ]
+              }
+            ],
+            "outputs": [
+              {
+                "name": "logits",
+                "elem_type": 1,
+                "shape": [
+                  1,
+                  1000
+                ]
+              }
+            ],
+            "quantized_op_count": 0,
+            "qdq_count": 106
+          },
+          "profile": {
+            "available": true,
+            "event_count": 173,
+            "node_event_count": 169,
+            "nodes_by_provider": {
+              "CPUExecutionProvider": 21,
+              "CUDAExecutionProvider": 148
+            },
+            "node_events_by_provider_op": {
+              "CPUExecutionProvider:DequantizeLinear": 21,
+              "CUDAExecutionProvider:Add": 8,
+              "CUDAExecutionProvider:Conv": 20,
+              "CUDAExecutionProvider:DequantizeLinear": 62,
+              "CUDAExecutionProvider:Gemm": 1,
+              "CUDAExecutionProvider:MaxPool": 1,
+              "CUDAExecutionProvider:MemcpyFromHost": 21,
+              "CUDAExecutionProvider:QuantizeLinear": 33,
+              "CUDAExecutionProvider:ReduceMean": 1,
+              "CUDAExecutionProvider:Reshape": 1
+            },
+            "memcpy_events": {
+              "CUDAExecutionProvider:MemcpyFromHost": 21
+            }
+          },
+          "vs_fp32": {
+            "sample_count": 20,
+            "logit_shape": [
+              20,
+              1000
+            ],
+            "candidate_nan_count": 0,
+            "candidate_inf_count": 0,
+            "candidate_logit_min": -8.583168983459473,
+            "candidate_logit_max": 21.934764862060547,
+            "candidate_logit_mean": 0.0013590019389986992,
+            "mae": 0.20079369720159448,
+            "max_abs_error": 1.5882587432861328,
+            "mean_relative_error": 0.7592648866455493,
+            "cosine_similarity_mean": 0.9952394579131056,
+            "fp32_top1_accuracy_percent": 50.0,
+            "candidate_top1_accuracy_percent": 50.0,
+            "top1_agreement_percent": 90.0,
+            "top5_accuracy_percent": 85.0,
+            "top5_set_agreement_percent": 94.0,
+            "candidate_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                772,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "reference_top_classes": [
+              [
+                217,
+                2
+              ],
+              [
+                848,
+                2
+              ],
+              [
+                566,
+                2
+              ],
+              [
+                0,
+                2
+              ],
+              [
+                376,
+                1
+              ],
+              [
+                562,
+                1
+              ],
+              [
+                867,
+                1
+              ],
+              [
+                480,
+                1
+              ],
+              [
+                892,
+                1
+              ],
+              [
+                701,
+                1
+              ]
+            ],
+            "candidate_nonfinite_count": 0
+          },
+          "cpu_vs_configured": {
+            "top1_agreement_percent": 90.0,
+            "mae": 0.15457651019096375,
+            "max_abs_error": 1.5894761085510254,
+            "cosine_similarity_mean": 0.996585488319397
+          }
+        }
+      }
+    }
+  }
+}
