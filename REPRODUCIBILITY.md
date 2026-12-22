@@ -47,6 +47,9 @@ The selected calibration and evaluation sets passed both resolved-path and SHA-2
   --model both --samples 20 --cross-provider \
   --out-json results/numerical_diagnostics.json
 
+.venv/bin/python diagnose_quantization_variants.py
+.venv/bin/python diagnose_mobilenet_layers.py
+
 .venv/bin/python generate_visualizations.py \
   --csv results/quantization_audit.csv --out-dir results
 
@@ -67,6 +70,8 @@ The benchmark uses each pretrained weight enum’s inference transform. It expor
 - `results/profiles/*.json`
 - `results/profiles/provider_operator_summary.csv`
 - `results/numerical_diagnostics.json`
+- `results/quantization_variant_diagnostics.json`
+- `results/mobilenet_layerwise_diagnostics.json`
 - `results/run_environment.json`
 - `results/precision_size_latency.png`
 - `results/corruption_degradation.png`

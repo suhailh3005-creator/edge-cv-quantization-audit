@@ -1,0 +1,757 @@
+{
+  "model": "mobilenet_v3_small",
+  "comparison": "FP32 vs dynamic INT8, CPUExecutionProvider",
+  "alignment": "synset folders verified against data/imagenette_class_index.json and model categories",
+  "samples": 20,
+  "evaluated_conv_outputs": 52,
+  "missing_fp32_intermediate_names": [],
+  "missing_int8_intermediate_names": [],
+  "final_logits": {
+    "mae": 3.9996676445007324,
+    "cosine_similarity_mean": 0.0620565302670002
+  },
+  "conv_layers_in_graph_order": [
+    {
+      "graph_order": 1,
+      "node": "node_Conv_505",
+      "output": "getitem",
+      "shape_per_sample": [
+        16,
+        112,
+        112
+      ],
+      "mae": 0.11670954740225657,
+      "max_abs_error": 1.236567497253418,
+      "cosine_similarity_mean": 0.9978876966229648,
+      "relative_l2_error": 0.0670738779248961
+    },
+    {
+      "graph_order": 2,
+      "node": "node_Conv_507",
+      "output": "getitem_3",
+      "shape_per_sample": [
+        16,
+        56,
+        56
+      ],
+      "mae": 0.3959940404154771,
+      "max_abs_error": 8.941493138670921,
+      "cosine_similarity_mean": 0.9206051481751935,
+      "relative_l2_error": 0.39714114918716625
+    },
+    {
+      "graph_order": 3,
+      "node": "node_conv2d_2",
+      "output": "conv2d_2",
+      "shape_per_sample": [
+        8,
+        1,
+        1
+      ],
+      "mae": 0.0001345762519842546,
+      "max_abs_error": 0.0018448662012815475,
+      "cosine_similarity_mean": 0.9999999999896293,
+      "relative_l2_error": 0.0659722700276101
+    },
+    {
+      "graph_order": 4,
+      "node": "node_conv2d_3",
+      "output": "conv2d_3",
+      "shape_per_sample": [
+        16,
+        1,
+        1
+      ],
+      "mae": 0.0,
+      "max_abs_error": 0.0,
+      "cosine_similarity_mean": 1.0000000000000002,
+      "relative_l2_error": 0.0
+    },
+    {
+      "graph_order": 5,
+      "node": "node_Conv_509",
+      "output": "getitem_6",
+      "shape_per_sample": [
+        16,
+        56,
+        56
+      ],
+      "mae": 0.9295967747138074,
+      "max_abs_error": 17.831183910369873,
+      "cosine_similarity_mean": 0.4463409156664987,
+      "relative_l2_error": 1.105402151767853
+    },
+    {
+      "graph_order": 6,
+      "node": "node_Conv_511",
+      "output": "getitem_9",
+      "shape_per_sample": [
+        72,
+        56,
+        56
+      ],
+      "mae": 0.4203031106199384,
+      "max_abs_error": 14.81214389204979,
+      "cosine_similarity_mean": 0.6338094776931424,
+      "relative_l2_error": 0.8652857633245751
+    },
+    {
+      "graph_order": 7,
+      "node": "node_Conv_513",
+      "output": "getitem_12",
+      "shape_per_sample": [
+        72,
+        28,
+        28
+      ],
+      "mae": 0.6313442266211761,
+      "max_abs_error": 10.516169935464859,
+      "cosine_similarity_mean": 0.5236373322386203,
+      "relative_l2_error": 1.0789975876235467
+    },
+    {
+      "graph_order": 8,
+      "node": "node_Conv_515",
+      "output": "getitem_15",
+      "shape_per_sample": [
+        24,
+        28,
+        28
+      ],
+      "mae": 1.3552119786806796,
+      "max_abs_error": 9.924619436264038,
+      "cosine_similarity_mean": 0.22579266936829553,
+      "relative_l2_error": 1.5304683495787335
+    },
+    {
+      "graph_order": 9,
+      "node": "node_Conv_517",
+      "output": "getitem_18",
+      "shape_per_sample": [
+        88,
+        28,
+        28
+      ],
+      "mae": 0.4033976744646951,
+      "max_abs_error": 9.30122596025467,
+      "cosine_similarity_mean": 0.6074089064068304,
+      "relative_l2_error": 0.9597049869023374
+    },
+    {
+      "graph_order": 10,
+      "node": "node_Conv_519",
+      "output": "getitem_21",
+      "shape_per_sample": [
+        88,
+        28,
+        28
+      ],
+      "mae": 0.36614533391399834,
+      "max_abs_error": 12.40193235874176,
+      "cosine_similarity_mean": 0.7325356171893137,
+      "relative_l2_error": 0.7379438625781553
+    },
+    {
+      "graph_order": 11,
+      "node": "node_Conv_521",
+      "output": "getitem_24",
+      "shape_per_sample": [
+        24,
+        28,
+        28
+      ],
+      "mae": 0.8274261391438151,
+      "max_abs_error": 11.04008936882019,
+      "cosine_similarity_mean": 0.44562250479242954,
+      "relative_l2_error": 0.9914214091820006
+    },
+    {
+      "graph_order": 12,
+      "node": "node_Conv_523",
+      "output": "getitem_27",
+      "shape_per_sample": [
+        96,
+        28,
+        28
+      ],
+      "mae": 1.1002068941781424,
+      "max_abs_error": 16.366836667060852,
+      "cosine_similarity_mean": 0.5653010965945013,
+      "relative_l2_error": 0.9958285029334426
+    },
+    {
+      "graph_order": 13,
+      "node": "node_Conv_525",
+      "output": "getitem_30",
+      "shape_per_sample": [
+        96,
+        14,
+        14
+      ],
+      "mae": 1.1189433985993549,
+      "max_abs_error": 16.684542894363403,
+      "cosine_similarity_mean": 0.6907444519105861,
+      "relative_l2_error": 0.8649682106396641
+    },
+    {
+      "graph_order": 14,
+      "node": "node_conv2d_13",
+      "output": "conv2d_13",
+      "shape_per_sample": [
+        24,
+        1,
+        1
+      ],
+      "mae": 0.13050519344886805,
+      "max_abs_error": 9.077012538909912,
+      "cosine_similarity_mean": 0.999999999998663,
+      "relative_l2_error": 0.5595155434135382
+    },
+    {
+      "graph_order": 15,
+      "node": "node_conv2d_14",
+      "output": "conv2d_14",
+      "shape_per_sample": [
+        96,
+        1,
+        1
+      ],
+      "mae": 0.0,
+      "max_abs_error": 0.0,
+      "cosine_similarity_mean": 1.0,
+      "relative_l2_error": 0.0
+    },
+    {
+      "graph_order": 16,
+      "node": "node_Conv_527",
+      "output": "getitem_33",
+      "shape_per_sample": [
+        40,
+        14,
+        14
+      ],
+      "mae": 1.1896674187054468,
+      "max_abs_error": 7.278687953948975,
+      "cosine_similarity_mean": 0.13446754587531673,
+      "relative_l2_error": 1.7740420614656722
+    },
+    {
+      "graph_order": 17,
+      "node": "node_Conv_529",
+      "output": "getitem_36",
+      "shape_per_sample": [
+        240,
+        14,
+        14
+      ],
+      "mae": 0.5832557211180588,
+      "max_abs_error": 11.359943628311157,
+      "cosine_similarity_mean": 0.5280699983475776,
+      "relative_l2_error": 1.2208637192101663
+    },
+    {
+      "graph_order": 18,
+      "node": "node_Conv_531",
+      "output": "getitem_39",
+      "shape_per_sample": [
+        240,
+        14,
+        14
+      ],
+      "mae": 0.9251234795458995,
+      "max_abs_error": 17.908727169036865,
+      "cosine_similarity_mean": 0.5008148191436751,
+      "relative_l2_error": 1.0964743792005966
+    },
+    {
+      "graph_order": 19,
+      "node": "node_conv2d_18",
+      "output": "conv2d_18",
+      "shape_per_sample": [
+        64,
+        1,
+        1
+      ],
+      "mae": 0.9945105703744048,
+      "max_abs_error": 10.683865785598755,
+      "cosine_similarity_mean": 0.3994263003322606,
+      "relative_l2_error": 1.172087922865996
+    },
+    {
+      "graph_order": 20,
+      "node": "node_conv2d_19",
+      "output": "conv2d_19",
+      "shape_per_sample": [
+        240,
+        1,
+        1
+      ],
+      "mae": 0.6661656249048732,
+      "max_abs_error": 8.092541933059692,
+      "cosine_similarity_mean": 0.9311229208886574,
+      "relative_l2_error": 0.395986704007061
+    },
+    {
+      "graph_order": 21,
+      "node": "node_Conv_533",
+      "output": "getitem_42",
+      "shape_per_sample": [
+        40,
+        14,
+        14
+      ],
+      "mae": 0.6119088338105731,
+      "max_abs_error": 4.669559717178345,
+      "cosine_similarity_mean": 0.18852264004402636,
+      "relative_l2_error": 1.4257496787630457
+    },
+    {
+      "graph_order": 22,
+      "node": "node_Conv_535",
+      "output": "getitem_45",
+      "shape_per_sample": [
+        240,
+        14,
+        14
+      ],
+      "mae": 0.518479185145117,
+      "max_abs_error": 8.73262882232666,
+      "cosine_similarity_mean": 0.5732580914551919,
+      "relative_l2_error": 1.103475987629218
+    },
+    {
+      "graph_order": 23,
+      "node": "node_Conv_537",
+      "output": "getitem_48",
+      "shape_per_sample": [
+        240,
+        14,
+        14
+      ],
+      "mae": 0.9496758872015886,
+      "max_abs_error": 17.850143909454346,
+      "cosine_similarity_mean": 0.44787855024352863,
+      "relative_l2_error": 1.119658217018813
+    },
+    {
+      "graph_order": 24,
+      "node": "node_conv2d_23",
+      "output": "conv2d_23",
+      "shape_per_sample": [
+        64,
+        1,
+        1
+      ],
+      "mae": 0.7741667265290744,
+      "max_abs_error": 6.2674145102500916,
+      "cosine_similarity_mean": 0.3994846167765334,
+      "relative_l2_error": 1.4491942209118933
+    },
+    {
+      "graph_order": 25,
+      "node": "node_conv2d_24",
+      "output": "conv2d_24",
+      "shape_per_sample": [
+        240,
+        1,
+        1
+      ],
+      "mae": 0.556184536232225,
+      "max_abs_error": 3.589398145675659,
+      "cosine_similarity_mean": 0.9374823657786905,
+      "relative_l2_error": 0.37417173631160666
+    },
+    {
+      "graph_order": 26,
+      "node": "node_Conv_539",
+      "output": "getitem_51",
+      "shape_per_sample": [
+        40,
+        14,
+        14
+      ],
+      "mae": 1.2295965366953645,
+      "max_abs_error": 10.371738910675049,
+      "cosine_similarity_mean": 0.22822454485321358,
+      "relative_l2_error": 1.686925798290924
+    },
+    {
+      "graph_order": 27,
+      "node": "node_Conv_541",
+      "output": "getitem_54",
+      "shape_per_sample": [
+        120,
+        14,
+        14
+      ],
+      "mae": 0.7798141342195953,
+      "max_abs_error": 11.131334781646729,
+      "cosine_similarity_mean": 0.45857605079503544,
+      "relative_l2_error": 1.3380807932904775
+    },
+    {
+      "graph_order": 28,
+      "node": "node_Conv_543",
+      "output": "getitem_57",
+      "shape_per_sample": [
+        120,
+        14,
+        14
+      ],
+      "mae": 0.8277790165691716,
+      "max_abs_error": 16.716325283050537,
+      "cosine_similarity_mean": 0.5845422331675066,
+      "relative_l2_error": 0.8928764113689911
+    },
+    {
+      "graph_order": 29,
+      "node": "node_conv2d_28",
+      "output": "conv2d_28",
+      "shape_per_sample": [
+        32,
+        1,
+        1
+      ],
+      "mae": 0.4953079446630732,
+      "max_abs_error": 8.846819043159485,
+      "cosine_similarity_mean": 0.5652350321997719,
+      "relative_l2_error": 0.9303232709905204
+    },
+    {
+      "graph_order": 30,
+      "node": "node_conv2d_29",
+      "output": "conv2d_29",
+      "shape_per_sample": [
+        120,
+        1,
+        1
+      ],
+      "mae": 0.45154723913020767,
+      "max_abs_error": 14.074062824249268,
+      "cosine_similarity_mean": 0.9289650806111227,
+      "relative_l2_error": 0.4367555628780627
+    },
+    {
+      "graph_order": 31,
+      "node": "node_Conv_545",
+      "output": "getitem_60",
+      "shape_per_sample": [
+        48,
+        14,
+        14
+      ],
+      "mae": 0.8312006892901421,
+      "max_abs_error": 6.419655799865723,
+      "cosine_similarity_mean": 0.304102019142207,
+      "relative_l2_error": 1.1421830698554685
+    },
+    {
+      "graph_order": 32,
+      "node": "node_Conv_547",
+      "output": "getitem_63",
+      "shape_per_sample": [
+        144,
+        14,
+        14
+      ],
+      "mae": 0.4365065701168413,
+      "max_abs_error": 9.014878988265991,
+      "cosine_similarity_mean": 0.5679463133131524,
+      "relative_l2_error": 0.9644643376499789
+    },
+    {
+      "graph_order": 33,
+      "node": "node_Conv_549",
+      "output": "getitem_66",
+      "shape_per_sample": [
+        144,
+        14,
+        14
+      ],
+      "mae": 0.7883021496736154,
+      "max_abs_error": 15.162320852279663,
+      "cosine_similarity_mean": 0.5012247703721133,
+      "relative_l2_error": 0.9661104124900672
+    },
+    {
+      "graph_order": 34,
+      "node": "node_conv2d_33",
+      "output": "conv2d_33",
+      "shape_per_sample": [
+        40,
+        1,
+        1
+      ],
+      "mae": 0.4260212586028501,
+      "max_abs_error": 2.109438121318817,
+      "cosine_similarity_mean": 0.672640956571093,
+      "relative_l2_error": 0.8201194142278553
+    },
+    {
+      "graph_order": 35,
+      "node": "node_conv2d_34",
+      "output": "conv2d_34",
+      "shape_per_sample": [
+        144,
+        1,
+        1
+      ],
+      "mae": 0.4500806191606292,
+      "max_abs_error": 4.018103122711182,
+      "cosine_similarity_mean": 0.9529435997120409,
+      "relative_l2_error": 0.3052364053202886
+    },
+    {
+      "graph_order": 36,
+      "node": "node_Conv_551",
+      "output": "getitem_69",
+      "shape_per_sample": [
+        48,
+        14,
+        14
+      ],
+      "mae": 0.4742118858022209,
+      "max_abs_error": 6.346894592046738,
+      "cosine_similarity_mean": 0.33922968642897,
+      "relative_l2_error": 1.091913581032413
+    },
+    {
+      "graph_order": 37,
+      "node": "node_Conv_553",
+      "output": "getitem_72",
+      "shape_per_sample": [
+        288,
+        14,
+        14
+      ],
+      "mae": 0.7056715592246422,
+      "max_abs_error": 12.300893306732178,
+      "cosine_similarity_mean": 0.7260092710324757,
+      "relative_l2_error": 0.7655920039469666
+    },
+    {
+      "graph_order": 38,
+      "node": "node_Conv_555",
+      "output": "getitem_75",
+      "shape_per_sample": [
+        288,
+        7,
+        7
+      ],
+      "mae": 0.578569697363719,
+      "max_abs_error": 9.587639212608337,
+      "cosine_similarity_mean": 0.548361684454868,
+      "relative_l2_error": 0.9210988485272221
+    },
+    {
+      "graph_order": 39,
+      "node": "node_conv2d_38",
+      "output": "conv2d_38",
+      "shape_per_sample": [
+        72,
+        1,
+        1
+      ],
+      "mae": 0.5289443804439442,
+      "max_abs_error": 3.4705639481544495,
+      "cosine_similarity_mean": 0.5934853674088603,
+      "relative_l2_error": 0.9731872909351545
+    },
+    {
+      "graph_order": 40,
+      "node": "node_conv2d_39",
+      "output": "conv2d_39",
+      "shape_per_sample": [
+        288,
+        1,
+        1
+      ],
+      "mae": 0.399829615268714,
+      "max_abs_error": 3.5261144787073135,
+      "cosine_similarity_mean": 0.9384711302082769,
+      "relative_l2_error": 0.3870143486178932
+    },
+    {
+      "graph_order": 41,
+      "node": "node_Conv_557",
+      "output": "getitem_78",
+      "shape_per_sample": [
+        96,
+        7,
+        7
+      ],
+      "mae": 0.5076052575314205,
+      "max_abs_error": 4.8945841789245605,
+      "cosine_similarity_mean": 0.2065030043514672,
+      "relative_l2_error": 1.148773575822178
+    },
+    {
+      "graph_order": 42,
+      "node": "node_Conv_559",
+      "output": "getitem_81",
+      "shape_per_sample": [
+        576,
+        7,
+        7
+      ],
+      "mae": 0.36073105349915013,
+      "max_abs_error": 8.79105257987976,
+      "cosine_similarity_mean": 0.6260749889677464,
+      "relative_l2_error": 0.8404657536198408
+    },
+    {
+      "graph_order": 43,
+      "node": "node_Conv_561",
+      "output": "getitem_84",
+      "shape_per_sample": [
+        576,
+        7,
+        7
+      ],
+      "mae": 0.7750382770870601,
+      "max_abs_error": 17.776533246040344,
+      "cosine_similarity_mean": 0.4746981593774147,
+      "relative_l2_error": 0.9621001984243194
+    },
+    {
+      "graph_order": 44,
+      "node": "node_conv2d_43",
+      "output": "conv2d_43",
+      "shape_per_sample": [
+        144,
+        1,
+        1
+      ],
+      "mae": 0.6034713026921963,
+      "max_abs_error": 3.609321177005768,
+      "cosine_similarity_mean": 0.4827742383303513,
+      "relative_l2_error": 0.9831076557015759
+    },
+    {
+      "graph_order": 45,
+      "node": "node_conv2d_44",
+      "output": "conv2d_44",
+      "shape_per_sample": [
+        576,
+        1,
+        1
+      ],
+      "mae": 0.4938475028951264,
+      "max_abs_error": 6.994632005691528,
+      "cosine_similarity_mean": 0.9617200300480266,
+      "relative_l2_error": 0.27801226875509105
+    },
+    {
+      "graph_order": 46,
+      "node": "node_Conv_563",
+      "output": "getitem_87",
+      "shape_per_sample": [
+        96,
+        7,
+        7
+      ],
+      "mae": 0.4130162289732646,
+      "max_abs_error": 4.742119550704956,
+      "cosine_similarity_mean": 0.1661828684058071,
+      "relative_l2_error": 1.1189062532709264
+    },
+    {
+      "graph_order": 47,
+      "node": "node_Conv_565",
+      "output": "getitem_90",
+      "shape_per_sample": [
+        576,
+        7,
+        7
+      ],
+      "mae": 0.5723165800800847,
+      "max_abs_error": 7.338220238685608,
+      "cosine_similarity_mean": 0.6798087297145149,
+      "relative_l2_error": 0.7625235672827906
+    },
+    {
+      "graph_order": 48,
+      "node": "node_Conv_567",
+      "output": "getitem_93",
+      "shape_per_sample": [
+        576,
+        7,
+        7
+      ],
+      "mae": 0.7488707819240228,
+      "max_abs_error": 17.510791186243296,
+      "cosine_similarity_mean": 0.39677000367568216,
+      "relative_l2_error": 1.0045512962730596
+    },
+    {
+      "graph_order": 49,
+      "node": "node_conv2d_48",
+      "output": "conv2d_48",
+      "shape_per_sample": [
+        144,
+        1,
+        1
+      ],
+      "mae": 0.7435988283683804,
+      "max_abs_error": 6.129600286483765,
+      "cosine_similarity_mean": 0.4527239358043572,
+      "relative_l2_error": 0.9987058786343499
+    },
+    {
+      "graph_order": 50,
+      "node": "node_conv2d_49",
+      "output": "conv2d_49",
+      "shape_per_sample": [
+        576,
+        1,
+        1
+      ],
+      "mae": 0.5782025021981099,
+      "max_abs_error": 7.801848411560059,
+      "cosine_similarity_mean": 0.9506225966285683,
+      "relative_l2_error": 0.3333696647968529
+    },
+    {
+      "graph_order": 51,
+      "node": "node_Conv_569",
+      "output": "getitem_96",
+      "shape_per_sample": [
+        96,
+        7,
+        7
+      ],
+      "mae": 0.7133959833814293,
+      "max_abs_error": 10.901155531406403,
+      "cosine_similarity_mean": 0.11012463826151682,
+      "relative_l2_error": 1.0521154577606016
+    },
+    {
+      "graph_order": 52,
+      "node": "node_Conv_571",
+      "output": "getitem_99",
+      "shape_per_sample": [
+        576,
+        7,
+        7
+      ],
+      "mae": 2.168521821546219,
+      "max_abs_error": 38.161563992500305,
+      "cosine_similarity_mean": 0.38722373767345264,
+      "relative_l2_error": 0.9628907026292787
+    }
+  ],
+  "first_layer_with_relative_l2_error_over_0_5": {
+    "graph_order": 5,
+    "node": "node_Conv_509",
+    "output": "getitem_6",
+    "shape_per_sample": [
+      16,
+      56,
+      56
+    ],
+    "mae": 0.9295967747138074,
+    "max_abs_error": 17.831183910369873,
+    "cosine_similarity_mean": 0.4463409156664987,
+    "relative_l2_error": 1.105402151767853
+  }
+}

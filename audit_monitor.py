@@ -112,8 +112,8 @@ def snapshot():
         "[done] Repository/source inventory; legacy results preserved in Git history.",
         "[done] Imagenette mapping, split isolation, SHA-256 manifests, contiguous preprocessing.",
         "[done] Full 8-configuration N=200 matrix, repeated timing, traces, charts, 9 tests.",
-        "[done] Exact-input MobileNet INT8 diagnostics; output divergence confirmed.",
-        "[open] MobileNet INT8 layer/operator root cause and untouched final holdout.",
+        "[done] Conv vs Gemm quantization sweep; early Conv layerwise divergence identified.",
+        "[open] Exact downstream MobileNet nonlinear interaction and untouched final holdout.",
         "[in progress] Final evidence review, commit, and push.",
     ])
     return "\n".join(out)
