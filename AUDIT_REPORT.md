@@ -2,7 +2,7 @@
 
 ## Scope and disposition
 
-The audit reviewed `benchmark.py`, `diagnose_mobilenet_int8.py`, `prepare_imagenette.py`, `generate_visualizations.py`, project documentation, result CSVs, ONNX traces, and the test suite. The corrected N=200 run was executed on 2026-12-22 on a Quadro T1000 using Imagenette-160. It is a development benchmark, not a final unbiased holdout result. The project is **not yet scientifically complete** because MobileNet INT8’s failure is unexplained and the available validation split was already used during prior exploratory work.
+The audit reviewed `benchmark.py`, `diagnose_mobilenet_int8.py`, `diagnose_quantization_variants.py`, `diagnose_mobilenet_layers.py`, `prepare_imagenette.py`, `generate_visualizations.py`, project documentation, result CSVs, ONNX traces, and the test suite. The corrected N=200 run was executed on 2026-12-22 on a Quadro T1000 using Imagenette-160. It is a development benchmark, not a final unbiased holdout result. The failure path is traced to early Conv quantization, while the exact nonlinear propagation mechanism and a never-exposed holdout remain unresolved.
 
 ## Findings
 
@@ -12,7 +12,7 @@ The audit reviewed `benchmark.py`, `diagnose_mobilenet_int8.py`, `prepare_imagen
 | High | The validation split was previously used in exploratory results and comparison decisions. It cannot now serve as an untouched final holdout. | Current results are explicitly development-only. No claim is made that the current val set is untouched. A genuinely untouched final split remains unavailable. |
 | High | MobileNetV3-Small INT8 produced 0% top-1 and top-5 despite verified labels, while FP32 reached 66% top-1. | Reproduced using training-only calibration. Controlled CPU-only quantization isolates the failure to convolution quantization: dynamic Gemm-only retains 65% top-1/100% agreement; Conv-only yields 0%/0%. The first two Conv nodes, quantized individually, each reduce top-1 agreement to 5%. Layerwise full dynamic INT8 first exceeds relative L2 error 0.5 at graph-order Conv 5 (`node_Conv_509`, relL2 1.105, cosine 0.446). CPU-only and CUDA+CPU dynamic predictions agree 100%, ruling out provider selection as the cause. The precise nonlinear/numerical mechanism remains open. |
 | High | CUDA provider selection did not imply all graph nodes ran on CUDA. | Inspected trace node events. Quantized graphs had CPU fallback and CUDA `Memcpy` events; actual counts are documented in README and machine-readable traces. |
-| Medium | Prior latency findings represented a single timing run and profiling behavior could contaminate timing or hit trace event limits. | Timed 300 calls after 15 warmups across 3 repeats per config. Each profile is produced by a separate session with a single inference. Input/output handling in `session.run` remains included; preprocessing and model loading are excluded. |
+| Medium | Prior latency findings represented a single timing run and profiling behavior could contaminate timing or hit trace event limits. | Timed 300 calls after 15 warmups across 3 repeats per config; CSV stores per-repeat p50/p95/mean and aggregate values. Each profile is produced by a separate session with a single inference. Input/output handling in `session.run` remains included; preprocessing and model loading are excluded. |
 | Medium | No broad automated checks existed for split integrity, class alignment, labels, preprocessing layout, and top-k calculation. | Added 9 `unittest` cases for same-path/hash overlap, disjoint split, mapping errors, deterministic selection, label range/shape, top-1/top-5, non-finite logits, and contiguous deterministic pretrained transforms. |
 | Medium | Dataset has only 10 ImageNet classes, so reported accuracy could be mistaken for ImageNet-1K accuracy. | Synset-to-index alignment is verified against weights metadata; README labels all results as 10-class Imagenette development results. |
 | Low | FP16 and quantized speed results are hardware/runtime dependent and unusual overhead is material. | Reported measured latency, repeat configuration, providers, and model sizes without generalizing beyond this environment. FP16 ResNet18 and both dynamic INT8 configurations are slower than FP32 here. |
@@ -23,7 +23,7 @@ The audit reviewed `benchmark.py`, `diagnose_mobilenet_int8.py`, `prepare_imagen
 - Mapping JSON was generated from `torchvision.models.ResNet18_Weights.DEFAULT.meta["categories"]` and verified for the ten Imagenette synsets. The selected target indices are `0, 217, 482, 491, 497, 566, 569, 571, 574, 701`.
 - Both architecture evaluators use their own `weights.transforms()` transform. Images are opened and converted to RGB. The model inputs are contiguous float32 NCHW tensors with shape `[1,3,224,224]`.
 - The same deterministic 200-image evaluation selection is used for each precision of each architecture. Calibration reads images only and does not consume labels.
-- `results/manifests/*_evaluation.csv` contains path, SHA-256, and target index. `*_calibration.csv` contains path and SHA-256 without target labels. Selected path and hash intersections are checked before export/calibration.
+- Before the final rerun, all 9,469 training images and 3,925 validation images passed resolved-path and SHA-256 cross-split disjointness checks. The benchmark performs this full-directory check before export, calibration, or evaluation. `results/manifests/*_evaluation.csv` contains path, SHA-256, and target index for 200 selected rows. `*_calibration.csv` contains path and SHA-256, with no target labels, for 100 selected training rows.
 
 ## Quantization and model behavior
 
@@ -59,7 +59,7 @@ Executed:
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Result: syntax compilation passed; 9 tests passed after explicitly making transformed inputs contiguous. An earlier run of the new preprocessing test failed because TorchVision’s transform output was not contiguous; that finding led to the code correction and a full 104-row matrix rerun. This suite is not the comprehensive suite specified in the original audit request. In particular, it does not establish GPU synchronization correctness or exercise every model/precision end-to-end under test assertions. The full benchmark itself did execute all 8 configurations.
+Result: syntax compilation passed; 10 tests passed after explicitly making transformed inputs contiguous and adding latency repeat aggregation checks. An earlier run of the new preprocessing test failed because TorchVision’s transform output was not contiguous; that finding led to the code correction and a full 104-row matrix rerun. This suite is not the comprehensive suite specified in the original audit request. In particular, it does not establish GPU synchronization correctness or exercise every model/precision end-to-end under test assertions. The full benchmark itself did execute all 8 configurations.
 
 ## Remaining issues
 

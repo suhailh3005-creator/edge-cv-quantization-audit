@@ -36,6 +36,7 @@ CSV_FIELDS = (
     "corruption", "severity", "top1_correct", "top1_acc", "top5_correct", "top5_acc",
     "accuracy_delta_vs_fp32_pp", "fp32_clean_agree", "fp32_cond_agree",
     "p50_ms", "p95_ms", "mean_ms", "throughput_img_s", "timing_repeats",
+    "repeat_p50_ms", "repeat_p95_ms", "repeat_mean_ms",
     "warmup_runs", "timed_runs_per_repeat", "providers", "profile_path",
     "hardware", "alignment_verified", "alignment_description",
 )
@@ -154,6 +155,25 @@ def classification_counts(logits, labels):
     top1 = np.argmax(logits, axis=1)
     top5 = np.argpartition(logits, -min(5, logits.shape[1]), axis=1)[:, -min(5, logits.shape[1]):]
     return int(np.sum(top1 == labels)), int(np.sum([label in row for label, row in zip(labels, top5)]))
+
+
+def summarize_latencies(repeats):
+    """Summarize timed calls and preserve per-repeat variability (warmups excluded upstream)."""
+    repeat_arrays = [np.asarray(values, dtype=np.float64) for values in repeats]
+    if not repeat_arrays or any(values.size == 0 or not np.isfinite(values).all()
+                                or np.any(values < 0) for values in repeat_arrays):
+        raise ValueError("Latency repeats must contain finite nonnegative measurements")
+    flat = np.concatenate(repeat_arrays)
+    total_seconds = float(flat.sum() / 1000.0)
+    return {
+        "p50_ms": float(np.percentile(flat, 50)),
+        "p95_ms": float(np.percentile(flat, 95)),
+        "mean_ms": float(np.mean(flat)),
+        "throughput_img_s": float(len(flat) / total_seconds) if total_seconds else float("inf"),
+        "repeat_p50_ms": [float(np.percentile(values, 50)) for values in repeat_arrays],
+        "repeat_p95_ms": [float(np.percentile(values, 95)) for values in repeat_arrays],
+        "repeat_mean_ms": [float(np.mean(values)) for values in repeat_arrays],
+    }
 
 
 def write_manifest(path, rows, include_labels):
@@ -348,8 +368,7 @@ def benchmark_session(path, precision, model_name, samples, preprocess, provider
             # session.run returns host NumPy outputs, so the output transfer completes before timing ends.
             repeat.append((time.perf_counter() - start) * 1000.0)
         latencies.append(repeat)
-    flat_latencies = np.asarray(latencies).reshape(-1)
-    throughput = len(flat_latencies) / (flat_latencies.sum() / 1000.0)
+    latency_summary = summarize_latencies(latencies)
 
     rows = []
     clean_preds = []
@@ -393,11 +412,14 @@ def benchmark_session(path, precision, model_name, samples, preprocess, provider
             if fp32_clean is not None else 100.0,
             "fp32_cond_agree": round(100.0 * cond_agree / count, 2)
             if fp32_cond is not None else 100.0,
-            "p50_ms": round(float(np.percentile(flat_latencies, 50)), 4),
-            "p95_ms": round(float(np.percentile(flat_latencies, 95)), 4),
-            "mean_ms": round(float(np.mean(flat_latencies)), 4),
-            "throughput_img_s": round(float(throughput), 3),
+            "p50_ms": round(latency_summary["p50_ms"], 4),
+            "p95_ms": round(latency_summary["p95_ms"], 4),
+            "mean_ms": round(latency_summary["mean_ms"], 4),
+            "throughput_img_s": round(latency_summary["throughput_img_s"], 3),
             "timing_repeats": timing_repeats,
+            "repeat_p50_ms": json.dumps([round(value, 4) for value in latency_summary["repeat_p50_ms"]]),
+            "repeat_p95_ms": json.dumps([round(value, 4) for value in latency_summary["repeat_p95_ms"]]),
+            "repeat_mean_ms": json.dumps([round(value, 4) for value in latency_summary["repeat_mean_ms"]]),
             "warmup_runs": warmup_runs,
             "timed_runs_per_repeat": timed_runs,
             "providers": ",".join(session.get_providers()),
@@ -491,14 +513,19 @@ def main():
                 f"Only {len(calibration_aligned)} calibration images available; "
                 f"need {args.calibration_samples}. Provide more images or reduce calibration samples."
             )
+        # Check complete source splits, not only the selected benchmark/calibration
+        # subsets, so a duplicate elsewhere in either role cannot cross the boundary.
+        complete_evaluation_paths = image_paths(args.data_dir)
+        complete_calibration_paths = image_paths(args.calibration_data_dir)
         evaluation_hashes, calibration_hashes = validate_split_isolation(
-            [path for path, _ in aligned], [path for path, _ in calibration_aligned]
+            complete_evaluation_paths, complete_calibration_paths
         )
         manifest_dir = Path("results/manifests")
         write_manifest(manifest_dir / f"{model_name}_calibration.csv",
                        [(path,) for path, _ in calibration_aligned], include_labels=False)
         write_manifest(manifest_dir / f"{model_name}_evaluation.csv", aligned, include_labels=True)
-        print(f"{model_name}: split isolation passed by resolved path and SHA-256; "
+        print(f"{model_name}: complete split isolation passed by resolved path and SHA-256 "
+              f"({len(complete_evaluation_paths)} evaluation, {len(complete_calibration_paths)} calibration); "
               f"calibration mapping: {calibration_alignment}")
         samples = []
         preprocess = make_preprocess(weights)

@@ -12,6 +12,7 @@ from benchmark import (
     classification_counts,
     make_preprocess,
     read_synset_index,
+    summarize_latencies,
     validate_labels,
     validate_split_isolation,
 )
@@ -106,6 +107,14 @@ class EvaluationIntegrityTests(unittest.TestCase):
             self.assertEqual(str(first.dtype), "torch.float32")
             self.assertTrue(first.is_contiguous())
             self.assertTrue(np.array_equal(first.numpy(), second.numpy()))
+
+    def test_latency_aggregation_retains_repeat_variability(self):
+        summary = summarize_latencies([[1.0, 3.0], [2.0, 4.0]])
+        self.assertEqual(summary["p50_ms"], 2.5)
+        self.assertEqual(summary["repeat_mean_ms"], [2.0, 3.0])
+        self.assertEqual(summary["throughput_img_s"], 400.0)
+        with self.assertRaisesRegex(ValueError, "finite nonnegative"):
+            summarize_latencies([[1.0, float("nan")]])
 
 
 if __name__ == "__main__":
