@@ -110,6 +110,19 @@ def main():
         dynamic_variants[f"dynamic_single_conv_{node_index:02d}"] = {
             "op_types_to_quantize": ["Conv"], "nodes_to_quantize": [node_name]
         }
+    for node_index in (0, 1):
+        dynamic_variants[f"dynamic_single_conv_{node_index + 1:02d}_per_channel"] = {
+            "op_types_to_quantize": ["Conv"], "nodes_to_quantize": [conv_names[node_index]],
+            "per_channel": True,
+        }
+        dynamic_variants[f"dynamic_single_conv_{node_index + 1:02d}_reduced_range"] = {
+            "op_types_to_quantize": ["Conv"], "nodes_to_quantize": [conv_names[node_index]],
+            "reduce_range": True,
+        }
+        dynamic_variants[f"dynamic_single_conv_{node_index + 1:02d}_symmetric_activation"] = {
+            "op_types_to_quantize": ["Conv"], "nodes_to_quantize": [conv_names[node_index]],
+            "extra_options": {"ActivationSymmetric": True},
+        }
     for name, options in dynamic_variants.items():
         output_path = root / f"mobilenet_v3_small_{name}.onnx"
         quantize_dynamic(str(fp32_path), str(output_path), weight_type=QuantType.QInt8, **options)
@@ -127,6 +140,12 @@ def main():
                               "activation_type": QuantType.QUInt8, "weight_type": QuantType.QInt8},
         "static_qdq_signed_activation": {"quant_format": QuantFormat.QDQ, "per_channel": True,
                                           "activation_type": QuantType.QInt8, "weight_type": QuantType.QInt8},
+        "static_first_conv_only": {"quant_format": QuantFormat.QDQ, "per_channel": True,
+                                    "activation_type": QuantType.QUInt8, "weight_type": QuantType.QInt8,
+                                    "nodes_to_quantize": [conv_names[0]]},
+        "static_second_conv_only": {"quant_format": QuantFormat.QDQ, "per_channel": True,
+                                     "activation_type": QuantType.QUInt8, "weight_type": QuantType.QInt8,
+                                     "nodes_to_quantize": [conv_names[1]]},
     }
     for name, options in static_variants.items():
         output_path = root / f"mobilenet_v3_small_{name}.onnx"

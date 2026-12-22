@@ -463,6 +463,126 @@
       "logits_max_abs_error_vs_fp32": 0.35736894607543945,
       "cosine_similarity_mean": 0.9998593330383301
     },
+    "dynamic_single_conv_01_per_channel": {
+      "quantizer_options": {
+        "op_types_to_quantize": [
+          "Conv"
+        ],
+        "nodes_to_quantize": [
+          "node_Conv_505"
+        ],
+        "per_channel": true
+      },
+      "samples": 20,
+      "top1_acc_percent": 5.0,
+      "top5_acc_percent": 10.0,
+      "top1_agreement_percent": 5.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 4.228527545928955,
+      "logits_max_abs_error_vs_fp32": 21.498897552490234,
+      "cosine_similarity_mean": -0.05768068879842758
+    },
+    "dynamic_single_conv_01_reduced_range": {
+      "quantizer_options": {
+        "op_types_to_quantize": [
+          "Conv"
+        ],
+        "nodes_to_quantize": [
+          "node_Conv_505"
+        ],
+        "reduce_range": true
+      },
+      "samples": 20,
+      "top1_acc_percent": 0.0,
+      "top5_acc_percent": 5.0,
+      "top1_agreement_percent": 0.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 3.871016502380371,
+      "logits_max_abs_error_vs_fp32": 20.900203704833984,
+      "cosine_similarity_mean": 0.1291453093290329
+    },
+    "dynamic_single_conv_01_symmetric_activation": {
+      "quantizer_options": {
+        "op_types_to_quantize": [
+          "Conv"
+        ],
+        "nodes_to_quantize": [
+          "node_Conv_505"
+        ],
+        "extra_options": {
+          "ActivationSymmetric": true,
+          "MatMulConstBOnly": true
+        }
+      },
+      "samples": 20,
+      "top1_acc_percent": 5.0,
+      "top5_acc_percent": 10.0,
+      "top1_agreement_percent": 5.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 4.228527545928955,
+      "logits_max_abs_error_vs_fp32": 21.498897552490234,
+      "cosine_similarity_mean": -0.05768068879842758
+    },
+    "dynamic_single_conv_02_per_channel": {
+      "quantizer_options": {
+        "op_types_to_quantize": [
+          "Conv"
+        ],
+        "nodes_to_quantize": [
+          "node_Conv_507"
+        ],
+        "per_channel": true
+      },
+      "samples": 20,
+      "top1_acc_percent": 5.0,
+      "top5_acc_percent": 15.0,
+      "top1_agreement_percent": 5.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 3.0059916973114014,
+      "logits_max_abs_error_vs_fp32": 21.90217399597168,
+      "cosine_similarity_mean": 0.5200098752975464
+    },
+    "dynamic_single_conv_02_reduced_range": {
+      "quantizer_options": {
+        "op_types_to_quantize": [
+          "Conv"
+        ],
+        "nodes_to_quantize": [
+          "node_Conv_507"
+        ],
+        "reduce_range": true
+      },
+      "samples": 20,
+      "top1_acc_percent": 0.0,
+      "top5_acc_percent": 0.0,
+      "top1_agreement_percent": 0.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 3.3879504203796387,
+      "logits_max_abs_error_vs_fp32": 23.02613067626953,
+      "cosine_similarity_mean": 0.3797535300254822
+    },
+    "dynamic_single_conv_02_symmetric_activation": {
+      "quantizer_options": {
+        "op_types_to_quantize": [
+          "Conv"
+        ],
+        "nodes_to_quantize": [
+          "node_Conv_507"
+        ],
+        "extra_options": {
+          "ActivationSymmetric": true,
+          "MatMulConstBOnly": true
+        }
+      },
+      "samples": 20,
+      "top1_acc_percent": 5.0,
+      "top5_acc_percent": 15.0,
+      "top1_agreement_percent": 5.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 3.0059916973114014,
+      "logits_max_abs_error_vs_fp32": 21.90217399597168,
+      "cosine_similarity_mean": 0.5200098752975464
+    },
     "static_qdq_per_channel": {
       "quantizer_options": {
         "quant_format": "QDQ",
@@ -513,6 +633,40 @@
       "logits_mae_vs_fp32": 3.360053539276123,
       "logits_max_abs_error_vs_fp32": 22.807777404785156,
       "cosine_similarity_mean": 0.3749587833881378
+    },
+    "static_first_conv_only": {
+      "quantizer_options": {
+        "quant_format": "QDQ",
+        "per_channel": true,
+        "activation_type": "QUInt8",
+        "weight_type": "QInt8",
+        "calibration_method": "MinMax"
+      },
+      "samples": 20,
+      "top1_acc_percent": 5.0,
+      "top5_acc_percent": 10.0,
+      "top1_agreement_percent": 5.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 3.4932265281677246,
+      "logits_max_abs_error_vs_fp32": 24.3438777923584,
+      "cosine_similarity_mean": 0.3184535801410675
+    },
+    "static_second_conv_only": {
+      "quantizer_options": {
+        "quant_format": "QDQ",
+        "per_channel": true,
+        "activation_type": "QUInt8",
+        "weight_type": "QInt8",
+        "calibration_method": "MinMax"
+      },
+      "samples": 20,
+      "top1_acc_percent": 5.0,
+      "top5_acc_percent": 10.0,
+      "top1_agreement_percent": 5.0,
+      "logits_finite": true,
+      "logits_mae_vs_fp32": 3.0525941848754883,
+      "logits_max_abs_error_vs_fp32": 24.94137191772461,
+      "cosine_similarity_mean": 0.5132440328598022
     }
   }
 }
